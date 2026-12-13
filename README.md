@@ -8,64 +8,70 @@
   <a href="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml"><img src="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/root-Ultima/Fang/releases/latest"><img src="https://img.shields.io/github/v/release/root-Ultima/Fang?color=00ff66&label=release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Rust-100%25%20Memory%20Safe-44d62c?logo=rust" alt="100% Memory-Safe Rust" />
-  <img src="https://img.shields.io/badge/footprint-3.3%20MB-22e3a1" alt="3.3 MB Binary" />
+  <img src="https://img.shields.io/badge/footprint-3.18%20MB-22e3a1" alt="3.18 MB Binary" />
   <img src="https://img.shields.io/badge/RAM-%3C10%20MB-38bdf8" alt="Under 10 MB RAM" />
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT OR Apache-2.0" />
 </p>
 
 <p align="center">
-  <strong>Stop running 500 MB+ peripheral software just to change your DPI or keyboard lighting.</strong><br/>
-  Fang is a single-binary, ultra-low-memory control suite for <strong>mice, keyboards, headsets, microphones, webcams, stream decks, and gamepads</strong>. It stands in for the heavy companion apps people already know: <strong>Razer Synapse</strong>, <strong>Logitech G HUB</strong> and <strong>Options+</strong>, <strong>Corsair iCUE</strong>, <strong>SteelSeries GG</strong>, <strong>ASUS Armoury Crate</strong>, <strong>HyperX NGENUITY</strong>, <strong>Turtle Beach Swarm</strong>, and similar software on <strong>Windows, Linux, and macOS</strong>.
+  <strong>Your mouse and keyboard shouldn't need a gigabyte of RAM just to change DPI or lighting.</strong><br/>
+  Fang is one tiny, fast app that takes the place of <strong>Razer Synapse</strong>, <strong>Logitech G HUB</strong>, <strong>Corsair iCUE</strong>, <strong>SteelSeries GG</strong>, <strong>ASUS Armoury Crate</strong>, <strong>HyperX NGENUITY</strong>, and other heavy peripheral suites on <strong>Windows, Linux, and macOS</strong>.
 </p>
 
 <p align="center">
-  <a href="https://github.com/root-Ultima/Fang/releases/latest"><strong>Download Latest Installer (.exe)</strong></a> ·
-  <a href="#installation">Installation</a> ·
-  <a href="#feature-access">Feature Access</a> ·
-  <a href="#architecture">Architecture</a> ·
+  <a href="https://github.com/root-Ultima/Fang/releases/latest"><strong>Download Fang (.exe)</strong></a> ·
+  <a href="#get-started-in-10-seconds">Quick Install</a> ·
+  <a href="#what-you-can-do">Features</a> ·
+  <a href="#command-line-power">CLI</a> ·
+  <a href="#under-the-hood">Under the Hood</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ---
 
-## Why Fang?
+## Reclaim Your PC
 
-Vendor companion apps like **Razer Synapse**, **Logitech G HUB**, **Corsair iCUE**, and **SteelSeries GG** routinely bundle multi-hundred-megabyte browser runtimes, background updaters, cloud login walls, and telemetry daemons just to tune hardware settings.
+If you own a gaming mouse, mechanical keyboard, wireless headset, or stream gear, you probably have two or three bloated vendor apps fighting over your startup list right now. They install gigabytes of hidden browser engines, beg you to create cloud accounts, push pop-up ads, and quietly eat 500 MB to 1.5 GB of memory while you game.
 
-**Fang** replaces that stack with a **3.3 MB native Rust executable** using **under 10 MB of RAM** (or **~1 MB** after CLI exit). Double-click `fang.exe` on Windows to launch the embedded **Gear Deck** in your browser with no console window, or automate every hardware register directly from the terminal.
+**Fang throws all of that away.**
+
+- **One 3.18 MB app** instead of 3+ gigabytes of vendor suites.
+- **No sign-in, no cloud, no telemetry, no background updaters.** Ever.
+- **Under 10 MB of memory** while the control panel is open, and **~1 MB** after a quick command-line tweak.
+- **Instant launch**: double-click `fang.exe`, tune your gear in a clean local browser panel, and close it when you're done. Your hardware remembers the settings.
 
 <p align="center">
   <img src=".github/assets/fang-benchmarks-v2.svg" alt="Fang vs vendor peripheral software: Idle RAM and Install Size chart" width="100%" />
 </p>
 
-| Metric | Razer Synapse 4 | SteelSeries GG | Logitech G HUB | ASUS Armoury Crate | Corsair iCUE 5 | **Fang** |
+| What Matters | Razer Synapse 4 | SteelSeries GG | Logitech G HUB | ASUS Armoury Crate | Corsair iCUE 5 | **Fang** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Install Size** | 718 MB | 1,300 MB | 628 MB | 815 MB | 3,540 MB | ✅ **`3.13 MB`** |
-| **Idle RAM** | 1,582 MB | 1,215 MB | 866 MB | 798 MB | 520 MB | ✅ **`< 10 MB` (~1 MB CLI)** |
+| **Disk Space** | 718 MB | 1,300 MB | 628 MB | 815 MB | 3,540 MB | ✅ **`3.18 MB`** |
+| **Idle Memory** | 1,582 MB | 1,215 MB | 866 MB | 798 MB | 520 MB | ✅ **`< 10 MB` (~1 MB CLI)** |
 | **Background Processes** | 10+ | 8+ | 6+ | 24 | 8+ | ✅ **`1` (only while open)** |
-| **Account / Cloud Login** | ❌ Encouraged | ❌ Required | ❌ Encouraged | ❌ Encouraged | ❌ Encouraged | ✅ **None (100% offline)** |
-| **Telemetry / Updaters** | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ✅ **Zero network egress** |
-| **Brands Supported** | 1 brand | 1 brand | 1 brand | 1 brand | 1 brand | ✅ **35+ brands / 200+ devices** |
-| **Memory Safety** | C++ / C# / JS | C# / JS | C# / JS | C++ / C# | C++ / C# | ✅ **100% memory-safe Rust** |
+| **Account Required?** | ❌ Pushed | ❌ Required | ❌ Pushed | ❌ Pushed | ❌ Pushed | ✅ **Never (100% offline)** |
+| **Ads & Auto-Updaters** | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ✅ **Zero network traffic** |
+| **Works Across Brands** | 1 brand | 1 brand | 1 brand | 1 brand | 1 brand | ✅ **35+ brands / 215+ devices** |
+| **Built With** | C++ / C# / JS | C# / JS | C# / JS | C++ / C# | C++ / C# | ✅ **100% memory-safe Rust** |
 
-<sub>Vendor figures reflect published Windows 11 measurements from OpenMouse (Oct 2026), TechOnRamen (Oct 2026), and Tom's Hardware (2025); actual numbers vary by OS, installed modules, and connected gear. Fang's 3.13 MB footprint is measured directly from the release `fang.exe` binary (3,287,040 bytes). Fang is an independent open-source project and is not affiliated with any hardware manufacturer.</sub>
+<sub>Vendor figures reflect published Windows 11 measurements from OpenMouse (Oct 2026), TechOnRamen (Oct 2026), and Tom's Hardware (2025); actual numbers vary by OS, installed modules, and connected gear. Fang's 3.18 MB footprint is measured directly from the v2.1.0 release `fang.exe` binary (3,329,536 bytes). Fang is an independent open-source project and is not affiliated with any hardware manufacturer.</sub>
 
 ---
 
-## Installation
+## Get Started in 10 Seconds
 
-### Windows (Recommended)
+### Windows (Easiest)
 
-1. **Guided Installer**: Download **`Fang-Setup-*-x86_64.exe`** from the **[Latest GitHub Release](https://github.com/root-Ultima/Fang/releases/latest)**.
-2. **Standalone App**: Download **`fang-*-x86_64-pc-windows-msvc.exe`** and double-click it. Fang starts silently, hands off any older copy that is already running, and opens the **Gear Deck** at `http://127.0.0.1:41937`.
-3. **One-Line PowerShell**:
+1. **Standard Installer**: Grab **`Fang-Setup-*-x86_64.exe`** from the **[Latest Release](https://github.com/root-Ultima/Fang/releases/latest)** and click through.
+2. **Zero-Install Portable App**: Grab **`fang-*-x86_64-pc-windows-msvc.exe`** and double-click it. No black terminal window, no driver swaps. Fang opens the **Gear Deck** right in your browser (`http://127.0.0.1:41937`).
+3. **PowerShell One-Liner**:
    ```powershell
    irm https://raw.githubusercontent.com/root-Ultima/Fang/main/installer/install.ps1 | iex
    ```
 
 ### Linux & macOS
 
-Download the prebuilt `.tar.gz` archive from **[Releases](https://github.com/root-Ultima/Fang/releases/latest)**. On Linux, generate rootless `hidraw` permissions for all supported vendors with:
+Download the `.tar.gz` build from **[Releases](https://github.com/root-Ultima/Fang/releases/latest)**. On Linux, grant non-root USB access once with:
 
 ```bash
 fang udev | sudo tee /etc/udev/rules.d/70-fang.rules
@@ -74,63 +80,84 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ---
 
-## Feature Access
+## What You Can Do
 
-- **Universal Multi-Vendor Hardware Discovery**: Built-in catalog of **200+ peripherals across 35+ brands** (Logitech, Corsair, SteelSeries, Wooting, Keychron, Glorious, HyperX, ASUS ROG, Razer, Elgato, Shure, RØDE, Blue, Audio-Technica, Focusrite, Insta360, OBSBOT, Sony, Xbox, Nintendo, Valve, 8BitDo, and more) plus automatic zero-config detection of any standard USB HID mouse, keyboard, headset, microphone, camera, stream deck, or controller.
-- **High-Precision Sensor & Polling Control**: Independent X/Y DPI up to 45,000 DPI, 1–5 onboard DPI stages, classic (125–1000 Hz) and ultra-high-rate polling up to **8000 Hz** with automatic wireless receiver quirk handling.
-- **27-Preset RGB Lighting Matrix**: 16 calibrated solid color presets, 11 animated lighting waveforms (directional waves, spectrum cycle, dual-color breathing, starlight twinkle, reactive key flash, stealth off), custom color picker, and hardware brightness control.
-- **Wireless Power & Scroll Mechanics**: Live battery percentage, charging status, configurable idle sleep timers (`60–900s`), low-battery thresholds, tactile vs. free-spin scroll wheel switching, Smart-Reel auto-clutch, and scroll acceleration.
-- **Embedded Gear Deck Control Panel**: Localhost-only web interface (`127.0.0.1:41937`) with cross-site write protection (`Sec-Fetch-Site`), capability-prioritized sidebar (active tunable gear on top, passive USB devices tucked cleanly into a collapsible drawer), live ASCII hardware schematics, and automatic single-instance replacement.
-- **Virtual Hardware Desk (`--virtual`)**: Full wire-level simulator for testing CLI commands, scripts, and UI workflows without physical USB hardware attached.
+### Make Your Keyboard Stand Out (65+ Presets & Per-Key Art)
+Pick from **65+ built-in color profiles and lighting effects** without writing a single line of config:
+- **16 Per-Key Keyboard Art Themes**: *Cyberpunk Split*, *Miami Vice Sunset*, *Aurora Borealis*, *Synthwave Horizon*, *WASD Esports Tactical*, *FPS Pro Redline*, *Vaporwave Pastel*, *Molten Magma*, *Matrix Digital Rain*, *Arctic Frost*, *Bioluminescent Reef*, *Golden Hour*, *Sakura Night*, *Hacker Terminal*, *Plasma Storm*, and *Solar Eclipse*. Written straight to the keyboard's LED controller with zero ongoing CPU usage.
+- **Reactive, Starlight, Breathing, Wave & Wheel**: 8 custom-color Reactive key-flash modes, 8 single and dual-tone Starlight galaxies, 8 Dual-Color Breathing pairs, directional Waves, Spinning Color Wheels, Spectrum Cycle, and 20 calibrated solid colors.
+
+### Dial In Your Mouse for Competitive Play
+- Set exact **X/Y DPI** up to **45,000 DPI** and manage **1 to 5 onboard DPI stages**.
+- Switch USB polling rates from **125 Hz** all the way up to **8000 Hz** (including wireless 4K/8K dongles).
+- Check live **wireless battery percentage and charging status**, tune **idle sleep timers** (`60-900s`), and toggle **tactile vs. free-spin scroll wheels** and **Smart-Reel** on supported mice.
+
+### One Dashboard for Your Entire Desk
+Fang automatically recognizes **215+ peripherals across 35+ brands**, including mice, keyboards, headsets, microphones, webcams, stream decks, and controllers:
+- **Live Hardware Control**: Razer (`0x1532`), Logitech G & MX (`HID++ 2.0`), QMK / VIA custom keyboards (Keychron, NuPhy, Ducky, and any `0xFF60:0x0061` board), and SteelSeries wireless mice (`0xFFC0`).
+- **Clean Clutter-Free UI**: Your controllable gear sits right at the top of the **Gear Deck** with live ASCII hardware diagrams, while passive USB devices tuck neatly into a collapsed drawer.
 
 ---
 
-## CLI Quick Reference
+## Command-Line Power
+
+Prefer scripts, keybinds, or instant terminal tweaks? Everything in the visual Gear Deck is also available as a fast, `--json`-capable CLI:
 
 ```bash
-# Launch the Gear Deck Control Panel in your browser
+# Open the Gear Deck in your browser
 fang
 
-# Inspect all connected peripherals and live telemetry
+# See every connected peripheral and live hardware telemetry
 fang list
 fang doctor
 
-# Adjust mouse DPI and polling rate
+# Tune mouse sensitivity and response speed
 fang dpi set 1600
 fang poll set 8000
 
-# Control RGB lighting and brightness
+# Control lighting and brightness
 fang rgb static 00FF66
 fang rgb wave --direction right --speed 40
 fang rgb brightness 80%
 
-# Wireless battery and idle sleep timer
+# Wireless battery and power management
 fang battery
 fang power idle 300
 
-# Search the 200+ multi-vendor hardware directory
+# Search the 215+ peripheral catalog or test without hardware
 fang catalog logitech
-fang catalog microphone
+fang --virtual list
 ```
 
 ---
 
-## Architecture
+## Under the Hood
 
-Fang is engineered as a modular six-crate Rust workspace with strict compiler and supply-chain checks (`clippy::pedantic`, `cargo-deny`):
+For systems engineers, protocol hackers, and contributors who want to know how Fang stays at **3.18 MB** with near-zero overhead:
+
+### Multi-Vendor Wire Protocols (Zero Background Threads, Stack-Only Buffers)
+
+| Ecosystem | Transport & Framing | Capabilities Implemented |
+| :--- | :--- | :--- |
+| **Razer (`0x1532`)** | 90-byte USB HID Feature Reports (`SET_REPORT`/`GET_REPORT`), XOR-8 CRC validation, per-command-group transaction ID routing (`0x1F`/`0x3F`/`0x9F`/`0xFF`), Report ID `0x00`/`0x07` | Full register R/W: X/Y DPI, 1-5 stages, Classic & HyperPolling v2 dual-write (`00/40`), Extended/Standard/Classic Chroma, `0F/03` per-key matrix row uploads, battery/idle/low-bat, scroll wheel, onboard keymaps |
+| **Logitech (`0x046D`)** | HID++ 2.0 Short (`0x10`, 7-byte) & Long (`0x11`, 20-byte) interrupt reports on Usage Page `0xFF00`, dynamic Root Feature (`0x0000`) index discovery across direct (`0xFF`) and LIGHTSPEED/Bolt receiver (`0x01`) indices | Unified Battery (`0x1004`) & Legacy Battery (`0x1000`), Adjustable DPI (`0x2201`), Report Rate (`0x8060`), LIGHTSYNC RGB Effects (`0x8071`/`0x8070`) |
+| **QMK / VIA V3 (`0xFF60:0x0061`)** | 32-byte Raw HID interrupt reports, automatic detection across any VID/PID, VIA version handshake (`0x01`, gated `>= 0x000C`), RGB Matrix (`0x03`) / RGBLight (`0x02`) channel probe | Brightness R/W (`0x08`/`0x07` val `0x01`), effect selection (`val 0x02`), 24-bit sRGB to 8-bit QMK HSV color mapping (`val 0x04`), EEPROM commit (`0x09`) |
+| **SteelSeries (`0x1038`)** | 65-byte output / 64-byte input interrupt reports on Usage Page `0xFFC0` (with explicit `0xFF00` `EPIPE` avoidance), wireless (`0x40`) vs. wired opcode bit routing | Aerox 3/5/9 Wireless battery (`0xD2`/`0x92` 5%-step + charging bit), Rival 3 Wireless Gen 2 battery (`0xAA 0x01`), polling rate writes (`0x6B`/`0x2B`/`0x17`) |
+
+### Six-Crate Acyclic Rust Architecture
+
+Fang is structured as a strict 5-layer workspace compiled with `Edition 2024`, `clippy::pedantic`, and `cargo-deny` license/advisory enforcement:
 
 | Crate | Responsibility |
 | :--- | :--- |
-| **`fang-wire`** | Low-level USB HID Feature Report framing, XOR CRC validation, Report ID routing, and hardware command codecs |
-| **`fang-hw`** | 200+ multi-vendor peripheral specifications across 35+ brands, protocol families, capability flags, and TOML overlay loader |
-| **`fang-usb`** | Cross-platform `HidApiTransport`, composite interface scoring, retry-aware `DeviceSession`, virtual simulator, and Linux `udev` generator |
-| **`fang-presets`** | Declarative TOML configuration store and multi-device batch applicator |
-| **`fang-hub`** | Localhost Axum HTTP API (`127.0.0.1:41937`), cross-site request guard, single-instance handoff, and embedded Gear Deck UI |
-| **`fang-cli`** | Single-binary entrypoint combining full CLI automation and zero-console Control Panel launch on Windows |
+| **`fang-wire`** | 90-byte HID Feature Report framing, XOR-8 CRC, Report ID routing, Normal-mode recovery with Factory Test Mode interlock, and command codecs |
+| **`fang-hw`** | Composite `(vid, pid)` registry of 215+ peripherals across 35+ brands, protocol/category capability synthesis, endpoint hints, and TOML overlay loader |
+| **`fang-usb`** | Cross-platform `HidApiTransport` (Linux `hidraw`, Windows `hid.dll`, macOS `IOHIDManager`), protocol-weighted endpoint scoring, `multi_vendor` HID++/VIA/SteelSeries drivers, retry-aware `DeviceSession`, virtual simulator, and Linux `udev` generator |
+| **`fang-presets`** | Local declarative TOML profile store (`~/.config/fang/profiles`) and multi-device batch applicator |
+| **`fang-hub`** | Localhost-bound Axum HTTP API (`127.0.0.1:41937`), `Sec-Fetch-Site` cross-site write guard, `POST /api/v1/shutdown` single-instance handoff, procedural 6x22 keyboard matrix renderer, and embedded Gear Deck UI |
+| **`fang-cli`** | Single-binary entrypoint combining scriptable CLI control with zero-console Windows GUI launch (`windows_subsystem = "windows"`) |
 
----
-
-## Building from Source
+### Building from Source
 
 Requires **Rust 1.88+** (Edition 2024).
 
