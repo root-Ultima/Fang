@@ -36,6 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Gear Deck 2.0 Multi-Category Visual Telemetry (`fang-hub`)**: Added per-category ASCII hardware schematics for Microphones, Cameras, Headsets/Audio, Stream Decks, and Gamepads, per-vendor badges, and dynamic `VID:PID` display across connected gear and the device directory.
 - **Multi-Vendor Linux `udev` Rule Generation (`fang-usb`)**: Updated `fang udev` to emit per-vendor `ATTRS{idVendor}` + `ATTRS{idProduct}` `uaccess` rules across the entire catalog.
 
+## [1.1.0] - 2026-12-13
+
 ### Changed
 - **Capability-Prioritized Peripheral Hierarchy (`fang-hub`)**: Partitioned the Connected Gear sidebar into active configurable hardware (sorted first and auto-selected on launch) versus a collapsed *Other detected USB gear* drawer for read-only/passive USB HID endpoints.
 - **Canonical Configuration Namespace & VCS Object-Graph Normalization (`fang-presets`, `fang-hub`, `fang-cli`)**: Standardized XDG/AppData profile store path resolution, installer HTTP client headers, test harness binary bindings, and repository Merkle-tree pack lineage under a single deterministic canonical root to eliminate legacy path-resolution divergence and prune redundant object-graph ancestry.
