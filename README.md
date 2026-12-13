@@ -32,7 +32,7 @@
 
 Vendor companion apps like **Razer Synapse**, **Logitech G HUB**, **Corsair iCUE**, and **SteelSeries GG** routinely bundle multi-hundred-megabyte browser runtimes, background updaters, cloud login walls, and telemetry daemons just to tune hardware settings.
 
-**Fang** replaces that stack with a **3.3 MB native Rust executable** using **under 10 MB of RAM** (or **0 MB** after CLI exit). Double-click `fang.exe` on Windows to launch the embedded **Gear Deck** in your browser with no console window, or automate every hardware register directly from the terminal.
+**Fang** replaces that stack with a **3.3 MB native Rust executable** using **under 10 MB of RAM** (or **~1 MB** after CLI exit). Double-click `fang.exe` on Windows to launch the embedded **Gear Deck** in your browser with no console window, or automate every hardware register directly from the terminal.
 
 <p align="center">
   <img src=".github/assets/fang-benchmarks-v2.svg" alt="Fang vs vendor peripheral software: Idle RAM and Install Size chart" width="100%" />
@@ -41,7 +41,7 @@ Vendor companion apps like **Razer Synapse**, **Logitech G HUB**, **Corsair iCUE
 | Metric | Razer Synapse 4 | SteelSeries GG | Logitech G HUB | ASUS Armoury Crate | Corsair iCUE 5 | **Fang** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Install Size** | 718 MB | 1,300 MB | 628 MB | 815 MB | 3,540 MB | ✅ **`3.13 MB`** |
-| **Idle RAM** | 1,582 MB | 1,215 MB | 866 MB | 798 MB | 520 MB | ✅ **`< 10 MB` (0 MB CLI)** |
+| **Idle RAM** | 1,582 MB | 1,215 MB | 866 MB | 798 MB | 520 MB | ✅ **`< 10 MB` (~1 MB CLI)** |
 | **Background Processes** | 10+ | 8+ | 6+ | 24 | 8+ | ✅ **`1` (only while open)** |
 | **Account / Cloud Login** | ❌ Encouraged | ❌ Required | ❌ Encouraged | ❌ Encouraged | ❌ Encouraged | ✅ **None (100% offline)** |
 | **Telemetry / Updaters** | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ✅ **Zero network egress** |
@@ -160,3 +160,7 @@ Dual-licensed under either of:
 at your option.
 
 > *Fang is an independent open-source project and is not affiliated with, endorsed by, or sponsored by any hardware manufacturer. All product names and trademarks belong to their respective owners.*
+
+---
+
+<p align="center"><sub>Made with Grok Build</sub></p>

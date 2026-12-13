@@ -160,7 +160,14 @@ impl DeviceRegistry {
         }
 
         let vendor = vendor_name_for_vid(vid);
-        let protocol = vendor_protocol_for_vid(vid);
+        // Any USB HID keyboard exposing QMK/VIA's Raw HID collection (0xFF60:0x0061)
+        // supports live VIA V3 lighting & brightness control regardless of vendor ID.
+        let is_qmk_via_raw_hid = usage_page == 0xFF60 && usage == 0x0061;
+        let protocol = if is_qmk_via_raw_hid {
+            VendorProtocol::QmkVia
+        } else {
+            vendor_protocol_for_vid(vid)
+        };
         let name = product_name
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -169,7 +176,9 @@ impl DeviceRegistry {
                 ToOwned::to_owned,
             );
         let lower = name.to_ascii_lowercase();
-        let category = if lower.contains("mic")
+        let category = if is_qmk_via_raw_hid {
+            DeviceCategory::Keyboard
+        } else if lower.contains("mic")
             || lower.contains("yeti")
             || lower.contains("quadcast")
             || lower.contains("solocast")
@@ -253,6 +262,10 @@ impl DeviceRegistry {
             .replace([' ', '/'], "-")
             .replace("--", "-");
 
+        let capabilities =
+            capabilities_for_protocol_and_category(protocol, category, wireless, &name);
+        let endpoints = endpoints_for_protocol(protocol);
+
         DeviceSpec {
             vid,
             vendor: vendor.to_owned(),
@@ -266,8 +279,8 @@ impl DeviceRegistry {
             reply_wait_us: 1_000,
             tx_ids: TransactionIds::uniform(0x00),
             dpi_storage: Storage::NoStore,
-            endpoints: Vec::new(),
-            capabilities: DeviceCapabilities::default(),
+            endpoints,
+            capabilities,
             notes: Some(format!(
                 "Auto-detected {} peripheral ({vid:04X}:{pid:04X}) via universal USB HID discovery.",
                 protocol.label()
@@ -1897,6 +1910,189 @@ fn builtin_specs() -> Vec<DeviceSpec> {
     specs
 }
 
+fn endpoints_for_protocol(protocol: VendorProtocol) -> Vec<HidEndpointHint> {
+    match protocol {
+        VendorProtocol::HidPlusPlus => vec![
+            HidEndpointHint {
+                interface: None,
+                usage_page: Some(0xFF00),
+                usage: Some(0x0001),
+            },
+            HidEndpointHint {
+                interface: None,
+                usage_page: Some(0xFF00),
+                usage: Some(0x0002),
+            },
+            HidEndpointHint {
+                interface: None,
+                usage_page: Some(0xFF00),
+                usage: None,
+            },
+        ],
+        VendorProtocol::QmkVia => vec![HidEndpointHint {
+            interface: None,
+            usage_page: Some(0xFF60),
+            usage: Some(0x0061),
+        }],
+        VendorProtocol::SteelSeries => vec![
+            HidEndpointHint {
+                interface: None,
+                usage_page: Some(0xFFC0),
+                usage: Some(0x0001),
+            },
+            HidEndpointHint {
+                interface: None,
+                usage_page: Some(0xFFC0),
+                usage: None,
+            },
+        ],
+        VendorProtocol::CorsairCue => vec![HidEndpointHint {
+            interface: None,
+            usage_page: Some(0xFF42),
+            usage: None,
+        }],
+        VendorProtocol::Wooting => vec![HidEndpointHint {
+            interface: None,
+            usage_page: Some(0xFF55),
+            usage: None,
+        }],
+        _ => Vec::new(),
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn capabilities_for_protocol_and_category(
+    protocol: VendorProtocol,
+    category: DeviceCategory,
+    wireless: bool,
+    name: &str,
+) -> DeviceCapabilities {
+    let lower = name.to_ascii_lowercase();
+    let has_8k = lower.contains("8k")
+        || lower.contains("8000")
+        || lower.contains("superlight 2")
+        || lower.contains("haste 2")
+        || lower.contains("sabre")
+        || lower.contains("harpe");
+    let explicit_rgb = lower.contains("rgb")
+        || lower.contains("lightsync")
+        || lower.contains("quadcast s")
+        || lower.contains("g733")
+        || lower.contains("g502")
+        || lower.contains("aerox");
+
+    let mut caps = DeviceCapabilities::default();
+    match (protocol, category) {
+        (VendorProtocol::HidPlusPlus, DeviceCategory::Mouse) => {
+            caps.dpi = true;
+            caps.max_dpi = if lower.contains("superlight 2") || lower.contains("x plus") {
+                32_000
+            } else {
+                25_600
+            };
+            caps.polling = if has_8k {
+                PollingProtocol::HyperPolling
+            } else {
+                PollingProtocol::Classic
+            };
+            caps.battery = wireless;
+            if explicit_rgb {
+                caps.lighting = LightingProtocol::ExtendedMatrix;
+                caps.default_led = LedId::Logo;
+            }
+        }
+        (VendorProtocol::HidPlusPlus, DeviceCategory::Dock) => {
+            caps.dpi = true;
+            caps.max_dpi = 32_000;
+            caps.polling = PollingProtocol::Classic;
+            caps.battery = true;
+        }
+        (
+            VendorProtocol::HidPlusPlus
+            | VendorProtocol::SteelSeries
+            | VendorProtocol::CorsairCue
+            | VendorProtocol::Wooting
+            | VendorProtocol::Glorious
+            | VendorProtocol::HyperX
+            | VendorProtocol::AsusRog,
+            DeviceCategory::Keyboard,
+        ) => {
+            caps.lighting = LightingProtocol::ExtendedMatrix;
+            caps.default_led = LedId::Backlight;
+            caps.matrix_rows = 6;
+            caps.matrix_cols = 22;
+            caps.battery = wireless;
+        }
+        (
+            VendorProtocol::HidPlusPlus
+            | VendorProtocol::CorsairCue
+            | VendorProtocol::HyperX
+            | VendorProtocol::AsusRog,
+            DeviceCategory::Headset,
+        ) => {
+            caps.battery = wireless;
+            if explicit_rgb {
+                caps.lighting = LightingProtocol::ExtendedMatrix;
+                caps.default_led = LedId::Logo;
+            }
+        }
+        (VendorProtocol::QmkVia, DeviceCategory::Keyboard | DeviceCategory::Keypad) => {
+            caps.lighting = LightingProtocol::ExtendedMatrix;
+            caps.default_led = LedId::Backlight;
+            caps.matrix_rows = 6;
+            caps.matrix_cols = 16;
+            caps.battery = wireless;
+        }
+        (VendorProtocol::SteelSeries, DeviceCategory::Mouse) => {
+            caps.dpi = true;
+            caps.max_dpi = 18_000;
+            caps.polling = PollingProtocol::Classic;
+            caps.battery = wireless;
+            caps.lighting = LightingProtocol::ExtendedMatrix;
+            caps.default_led = LedId::Logo;
+        }
+        (VendorProtocol::SteelSeries, DeviceCategory::Headset) => {
+            caps.battery = wireless;
+        }
+        (
+            VendorProtocol::CorsairCue
+            | VendorProtocol::Wooting
+            | VendorProtocol::Glorious
+            | VendorProtocol::HyperX
+            | VendorProtocol::AsusRog,
+            DeviceCategory::Mouse,
+        ) => {
+            caps.dpi = true;
+            caps.max_dpi = 26_000;
+            caps.polling = if has_8k {
+                PollingProtocol::HyperPolling
+            } else {
+                PollingProtocol::Classic
+            };
+            caps.battery = wireless;
+            caps.lighting = LightingProtocol::ExtendedMatrix;
+            caps.default_led = LedId::Logo;
+        }
+        (VendorProtocol::GamepadHid, DeviceCategory::Gamepad) => {
+            caps.battery = wireless;
+            if lower.contains("dualsense") || lower.contains("dualshock") {
+                caps.lighting = LightingProtocol::ClassicLed;
+                caps.default_led = LedId::Logo;
+            }
+        }
+        (VendorProtocol::Elgato, DeviceCategory::StreamController) => {
+            caps.lighting = LightingProtocol::ClassicLed;
+            caps.default_led = LedId::Backlight;
+        }
+        (_, DeviceCategory::Microphone) if explicit_rgb => {
+            caps.lighting = LightingProtocol::ExtendedMatrix;
+            caps.default_led = LedId::Backlight;
+        }
+        _ => {}
+    }
+    caps
+}
+
 #[allow(clippy::too_many_arguments)]
 fn universal_spec(
     vid: u16,
@@ -1908,6 +2104,8 @@ fn universal_spec(
     protocol: VendorProtocol,
     note: &str,
 ) -> DeviceSpec {
+    let capabilities = capabilities_for_protocol_and_category(protocol, category, wireless, name);
+    let endpoints = endpoints_for_protocol(protocol);
     DeviceSpec {
         vid,
         vendor: vendor_name_for_vid(vid).to_owned(),
@@ -1921,8 +2119,8 @@ fn universal_spec(
         reply_wait_us: 1_000,
         tx_ids: TransactionIds::uniform(0x00),
         dpi_storage: Storage::NoStore,
-        endpoints: Vec::new(),
-        capabilities: DeviceCapabilities::default(),
+        endpoints,
+        capabilities,
         notes: Some(note.to_owned()),
     }
 }
@@ -1980,6 +2178,36 @@ fn multi_vendor_specs() -> Vec<DeviceSpec> {
             true,
             HidPlusPlus,
             "HID++ 2.0 Lightspeed RGB gaming mouse",
+        ),
+        universal_spec(
+            0x046D,
+            0xC095,
+            "logitech-g502-x",
+            "Logitech G502 X",
+            Mouse,
+            false,
+            HidPlusPlus,
+            "HID++ 2.0 wired Lightforce gaming mouse",
+        ),
+        universal_spec(
+            0x046D,
+            0xC53F,
+            "logitech-g305-lightspeed",
+            "Logitech G305 LIGHTSPEED",
+            Mouse,
+            true,
+            HidPlusPlus,
+            "HID++ 2.0 HERO wireless gaming mouse",
+        ),
+        universal_spec(
+            0x046D,
+            0xB034,
+            "logitech-mx-master-3s",
+            "Logitech MX Master 3S",
+            Mouse,
+            true,
+            HidPlusPlus,
+            "HID++ 2.0 MagSpeed productivity mouse",
         ),
         universal_spec(
             0x046D,
@@ -2175,13 +2403,23 @@ fn multi_vendor_specs() -> Vec<DeviceSpec> {
         ),
         universal_spec(
             0x1038,
-            0x183A,
-            "steelseries-aerox-3-wireless",
-            "SteelSeries Aerox 3 Wireless",
+            0x1838,
+            "steelseries-aerox-3-wireless-dongle",
+            "SteelSeries Aerox 3 Wireless (2.4 GHz)",
             Mouse,
             true,
             SteelSeries,
-            "Ultralight Quantum 2.0 wireless mouse",
+            "Quantum 2.0 2.4 GHz wireless dongle (0xFFC0)",
+        ),
+        universal_spec(
+            0x1038,
+            0x183A,
+            "steelseries-aerox-3-wireless",
+            "SteelSeries Aerox 3 Wireless (Wired)",
+            Mouse,
+            true,
+            SteelSeries,
+            "Ultralight Quantum 2.0 wireless mouse (USB-C)",
         ),
         universal_spec(
             0x1038,
@@ -2192,6 +2430,26 @@ fn multi_vendor_specs() -> Vec<DeviceSpec> {
             true,
             SteelSeries,
             "Multi-genre wireless gaming mouse",
+        ),
+        universal_spec(
+            0x1038,
+            0x1858,
+            "steelseries-aerox-9-wireless",
+            "SteelSeries Aerox 9 Wireless",
+            Mouse,
+            true,
+            SteelSeries,
+            "18-button MMO Quantum 2.0 wireless mouse",
+        ),
+        universal_spec(
+            0x1038,
+            0x1872,
+            "steelseries-rival-3-wireless-g2",
+            "SteelSeries Rival 3 Wireless Gen 2",
+            Mouse,
+            true,
+            SteelSeries,
+            "Dual-wireless TrueMove Air gaming mouse",
         ),
         universal_spec(
             0x1038,
@@ -2283,6 +2541,66 @@ fn multi_vendor_specs() -> Vec<DeviceSpec> {
             false,
             QmkVia,
             "75% QMK/VIA mechanical keyboard",
+        ),
+        universal_spec(
+            0x3434,
+            0x0620,
+            "keychron-q2-pro",
+            "Keychron Q2 Pro QMK/VIA",
+            Keyboard,
+            true,
+            QmkVia,
+            "65% wireless CNC QMK/VIA keyboard",
+        ),
+        universal_spec(
+            0x3434,
+            0x0930,
+            "keychron-q3-max",
+            "Keychron Q3 Max QMK/VIA",
+            Keyboard,
+            true,
+            QmkVia,
+            "TKL 2.4 GHz QMK/VIA mechanical keyboard",
+        ),
+        universal_spec(
+            0x3434,
+            0x0220,
+            "keychron-k2-pro",
+            "Keychron K2 Pro QMK/VIA",
+            Keyboard,
+            true,
+            QmkVia,
+            "75% wireless QMK/VIA mechanical keyboard",
+        ),
+        universal_spec(
+            0x359B,
+            0x0011,
+            "nuphy-air75-v2",
+            "NuPhy Air75 V2 QMK/VIA",
+            Keyboard,
+            true,
+            QmkVia,
+            "Low-profile 75% QMK/VIA wireless keyboard",
+        ),
+        universal_spec(
+            0x359B,
+            0x0015,
+            "nuphy-halo75-v2",
+            "NuPhy Halo75 V2 QMK/VIA",
+            Keyboard,
+            true,
+            QmkVia,
+            "75% gasket-mount QMK/VIA wireless keyboard",
+        ),
+        universal_spec(
+            0x04D9,
+            0x0356,
+            "ducky-one-3",
+            "Ducky One 3 Mechanical",
+            Keyboard,
+            false,
+            QmkVia,
+            "Hot-swap RGB mechanical keyboard",
         ),
         universal_spec(
             0x258A,

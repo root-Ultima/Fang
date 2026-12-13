@@ -37,13 +37,27 @@ pub struct DiscoveredDevice {
     pub is_virtual: bool,
 }
 
-/// Minimal thread-safe handle for exchanging 90-byte Razer HID feature reports.
+/// Minimal thread-safe handle for exchanging HID feature and interrupt reports.
 pub trait HidDeviceHandle: Send + Sync {
-    /// Write a feature report buffer (`[report_id, payload[90]]`).
+    /// Write a feature report buffer (`[report_id, payload...]`).
     fn send_feature_report(&self, data: &[u8]) -> Result<()>;
 
     /// Read a feature report buffer (`buf[0]` holds `report_id`; returns bytes read).
     fn get_feature_report(&self, buf: &mut [u8]) -> Result<usize>;
+
+    /// Write an HID Output / Interrupt report (`[report_id, payload...]`).
+    fn write(&self, _data: &[u8]) -> Result<usize> {
+        Err(HidError::Io(
+            "HID interrupt write not supported by this handle".to_owned(),
+        ))
+    }
+
+    /// Read an HID Input / Interrupt report with a bounded millisecond timeout.
+    fn read_timeout(&self, _buf: &mut [u8], _timeout_ms: i32) -> Result<usize> {
+        Err(HidError::Io(
+            "HID interrupt read not supported by this handle".to_owned(),
+        ))
+    }
 }
 
 /// Transport abstraction for discovering and opening Razer HID devices.
@@ -91,6 +105,26 @@ impl HidDeviceHandle for NativeHidHandle {
             .get_feature_report(buf)
             .map_err(|e| HidError::Io(format!("GET_FEATURE_REPORT failed: {e}")))
     }
+
+    fn write(&self, data: &[u8]) -> Result<usize> {
+        let guard = self
+            .device
+            .lock()
+            .map_err(|_| HidError::Io("HID device lock poisoned".to_owned()))?;
+        guard
+            .write(data)
+            .map_err(|e| HidError::Io(format!("HID write failed: {e}")))
+    }
+
+    fn read_timeout(&self, buf: &mut [u8], timeout_ms: i32) -> Result<usize> {
+        let guard = self
+            .device
+            .lock()
+            .map_err(|_| HidError::Io("HID device lock poisoned".to_owned()))?;
+        guard
+            .read_timeout(buf, timeout_ms)
+            .map_err(|e| HidError::Io(format!("HID read_timeout failed: {e}")))
+    }
 }
 
 /// Score a HID interface collection to identify the Razer control channel on Windows, Linux, and macOS.
@@ -110,6 +144,29 @@ fn score_endpoint(info: &DeviceInfo, spec: &DeviceSpec) -> i32 {
     }
 
     let mut score = 0;
+
+    // Protocol-specific vendor usage page scoring so multi-vendor control endpoints win cleanly.
+    match spec.protocol {
+        fang_hw::VendorProtocol::QmkVia if up == 0xFF60 && usage == 0x0061 => {
+            score += 500;
+        }
+        fang_hw::VendorProtocol::HidPlusPlus if up == 0xFF00 => {
+            score += if matches!(usage, 0x0001 | 0x0002) {
+                450
+            } else {
+                350
+            };
+        }
+        fang_hw::VendorProtocol::SteelSeries => {
+            if up == 0xFFC0 {
+                score += 450;
+            } else if up == 0xFF00 {
+                // Interface 2 (0xFF00) returns EPIPE on SteelSeries wireless dongles.
+                score -= 200;
+            }
+        }
+        _ => {}
+    }
 
     // Vendor-defined or Consumer Control collections rarely conflict with OS keyboard/mouse drivers.
     if up >= 0xFF00 {
@@ -161,10 +218,11 @@ fn is_supported_peripheral(info: &DeviceInfo, registry: &DeviceRegistry) -> bool
     let up = info.usage_page();
     let usage = info.usage();
     // Standard HID mouse (0x02), joystick (0x04), gamepad (0x05), keyboard (0x06),
-    // telephony/headset/mic (0x0B), or consumer audio control (0x0C:0x01).
+    // telephony/headset/mic (0x0B), consumer audio control (0x0C:0x01), or QMK/VIA Raw HID (0xFF60:0x0061).
     (up == 0x0001 && matches!(usage, 0x0002 | 0x0004 | 0x0005 | 0x0006))
         || up == 0x000B
         || (up == 0x000C && usage == 0x0001)
+        || (up == 0xFF60 && usage == 0x0061)
 }
 
 impl HidTransport for HidApiTransport {

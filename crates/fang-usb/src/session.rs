@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fang_hw::{CommandGroup, DeviceSpec, LightingProtocol};
+use fang_hw::{CommandGroup, DeviceSpec, LightingProtocol, VendorProtocol};
 use fang_wire::{
     BatteryStatus, DeviceMode, DongleLedMode, DpiStages, DpiValue, FirmwareVersion, HID_BUFFER_LEN,
     KeyLayer, KeyMapping, LedId, LightingEffect, PollingProtocol, PollingRate, RazerReport,
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use tracing::{debug, trace, warn};
 
 use crate::error::{HidError, Result};
+use crate::multi_vendor;
 use crate::transport::{DiscoveredDevice, HidDeviceHandle};
 
 const MAX_RETRIES: u8 = 5;
@@ -300,19 +301,25 @@ impl DeviceSession {
         Ok(false)
     }
 
-    /// Read current mouse DPI X/Y (`04/85`).
+    /// Read current mouse DPI X/Y (`04/85` on Razer, `0x2201` on Logitech HID++ 2.0).
     pub fn dpi(&mut self) -> Result<DpiValue> {
         self.require_cap(self.device.spec.capabilities.dpi, "dpi")?;
+        if self.device.spec.protocol == VendorProtocol::HidPlusPlus {
+            return multi_vendor::hidpp_read_dpi(self.handle.as_ref());
+        }
         let storage = self.device.spec.dpi_storage;
         let resp = self.exchange(CommandGroup::Dpi, "GET DPI", commands::get_dpi_xy(storage))?;
         Ok(commands::decode_dpi_xy(&resp))
     }
 
-    /// Set mouse DPI X/Y (`04/05`), safely clamped to the device's rated sensor limit.
+    /// Set mouse DPI X/Y (`04/05` on Razer, `0x2201` on Logitech HID++ 2.0), clamped to sensor limit.
     pub fn set_dpi(&mut self, dpi: DpiValue, persist: bool) -> Result<DpiValue> {
         self.require_cap(self.device.spec.capabilities.dpi, "dpi")?;
         let max_dpi = self.device.spec.capabilities.max_dpi.max(1600);
         let clamped = dpi.clamp(100, max_dpi);
+        if self.device.spec.protocol == VendorProtocol::HidPlusPlus {
+            return multi_vendor::hidpp_set_dpi(self.handle.as_ref(), clamped);
+        }
         let storage = if persist {
             Storage::VarStore
         } else {
@@ -354,8 +361,11 @@ impl DeviceSession {
         Ok(clamped)
     }
 
-    /// Read current USB polling rate (`00/85` classic or `00/C0` HyperPolling v2).
+    /// Read current USB polling rate (`00/85`/`00/C0` on Razer, `0x8060` on Logitech HID++ 2.0).
     pub fn polling_rate(&mut self) -> Result<PollingRate> {
+        if self.device.spec.protocol == VendorProtocol::HidPlusPlus {
+            return multi_vendor::hidpp_read_polling(self.handle.as_ref());
+        }
         match self.device.spec.capabilities.polling {
             PollingProtocol::None => Err(HidError::UnsupportedCapability {
                 device: self.device.spec.name.clone(),
@@ -380,8 +390,21 @@ impl DeviceSession {
         }
     }
 
-    /// Set USB polling rate, automatically handling HyperPolling v2 dual-write mice.
+    /// Set USB polling rate, supporting Razer Classic/HyperPolling v2, Logitech HID++ 2.0, and `SteelSeries` HID.
     pub fn set_polling_rate(&mut self, rate: PollingRate) -> Result<PollingRate> {
+        match self.device.spec.protocol {
+            VendorProtocol::HidPlusPlus => {
+                return multi_vendor::hidpp_set_polling(self.handle.as_ref(), rate);
+            }
+            VendorProtocol::SteelSeries => {
+                return multi_vendor::steelseries_set_polling(
+                    &self.device,
+                    self.handle.as_ref(),
+                    rate,
+                );
+            }
+            _ => {}
+        }
         match self.device.spec.capabilities.polling {
             PollingProtocol::None => Err(HidError::UnsupportedCapability {
                 device: self.device.spec.name.clone(),
@@ -407,9 +430,18 @@ impl DeviceSession {
         }
     }
 
-    /// Read wireless battery level and charging status (`07/80` + `07/84`).
+    /// Read wireless battery level and charging status (Razer `07/80`, Logitech HID++ `0x1004`/`0x1000`, `SteelSeries` `0xD2`/`0x92`).
     pub fn battery(&mut self) -> Result<BatteryStatus> {
         self.require_cap(self.device.spec.capabilities.battery, "battery")?;
+        match self.device.spec.protocol {
+            VendorProtocol::HidPlusPlus => {
+                return multi_vendor::hidpp_read_battery(self.handle.as_ref());
+            }
+            VendorProtocol::SteelSeries => {
+                return multi_vendor::steelseries_read_battery(&self.device, self.handle.as_ref());
+            }
+            _ => {}
+        }
         let level = self.exchange(
             CommandGroup::Power,
             "GET BATTERY",
@@ -473,8 +505,11 @@ impl DeviceSession {
         Ok(clamped)
     }
 
-    /// Read LED brightness (`0..=255`).
+    /// Read LED brightness (`0..=255`) on Razer or QMK/VIA V3 keyboards.
     pub fn brightness(&mut self, led: Option<LedId>) -> Result<u8> {
+        if self.device.spec.protocol == VendorProtocol::QmkVia {
+            return multi_vendor::via_read_brightness(self.handle.as_ref());
+        }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);
         let req = match self.device.spec.capabilities.lighting {
             LightingProtocol::None => {
@@ -496,13 +531,16 @@ impl DeviceSession {
         Ok(commands::decode_brightness(&resp))
     }
 
-    /// Set LED brightness (`0..=255`).
+    /// Set LED brightness (`0..=255`) on Razer or QMK/VIA V3 keyboards.
     pub fn set_brightness(
         &mut self,
         brightness: u8,
         storage: Storage,
         led: Option<LedId>,
     ) -> Result<u8> {
+        if self.device.spec.protocol == VendorProtocol::QmkVia {
+            return multi_vendor::via_set_brightness(self.handle.as_ref(), brightness);
+        }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);
         let req = match self.device.spec.capabilities.lighting {
             LightingProtocol::None => {
@@ -524,13 +562,22 @@ impl DeviceSession {
         Ok(brightness)
     }
 
-    /// Apply a Chroma lighting effect using the device's native lighting protocol.
+    /// Apply a lighting effect using the device's native protocol (Razer Chroma, Logitech HID++, or QMK/VIA V3).
     pub fn set_effect(
         &mut self,
         effect: &LightingEffect,
         storage: Storage,
         led: Option<LedId>,
     ) -> Result<()> {
+        match self.device.spec.protocol {
+            VendorProtocol::QmkVia => {
+                return multi_vendor::via_set_effect(self.handle.as_ref(), effect);
+            }
+            VendorProtocol::HidPlusPlus => {
+                return multi_vendor::hidpp_set_effect(self.handle.as_ref(), effect);
+            }
+            _ => {}
+        }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);
         match self.device.spec.capabilities.lighting {
             LightingProtocol::None => Err(HidError::UnsupportedCapability {
@@ -575,6 +622,28 @@ impl DeviceSession {
     pub fn set_custom_frame_row(&mut self, row: u8, start_col: u8, colors: &[Rgb]) -> Result<()> {
         let req = commands::extended_matrix_custom_frame_row(row, start_col, colors)?;
         let _ = self.exchange(CommandGroup::Lighting, "SET CUSTOM ROW", req)?;
+        Ok(())
+    }
+
+    /// Write a complete static per-key RGB matrix frame (`0F/03` per row + `0F/02 CustomFrame`)
+    /// directly into the keyboard's onboard LED controller with zero background CPU usage.
+    pub fn set_custom_matrix_frame(&mut self, rows: &[Vec<Rgb>]) -> Result<()> {
+        if self.device.spec.protocol != VendorProtocol::Razer90Byte
+            || self.device.spec.capabilities.lighting != LightingProtocol::ExtendedMatrix
+        {
+            return Err(HidError::UnsupportedCapability {
+                device: self.device.spec.name.clone(),
+                capability: "extended_matrix_custom_frame",
+            });
+        }
+        for (row_idx, row_colors) in rows.iter().enumerate() {
+            if let Ok(r) = u8::try_from(row_idx)
+                && !row_colors.is_empty()
+            {
+                self.set_custom_frame_row(r, 0, row_colors)?;
+            }
+        }
+        self.set_effect(&LightingEffect::CustomFrame, Storage::NoStore, None)?;
         Ok(())
     }
 
@@ -694,8 +763,24 @@ impl DeviceSession {
 
     /// Gather a complete live telemetry snapshot across all capabilities supported by this device.
     pub fn read_snapshot(&mut self) -> DeviceSnapshot {
-        if self.device.spec.protocol != fang_hw::VendorProtocol::Razer90Byte {
+        if !multi_vendor::supports_live_protocol(self.device.spec.protocol) {
             return DeviceSnapshot::from_discovered(&self.device);
+        }
+        if self.device.spec.protocol != VendorProtocol::Razer90Byte {
+            let mut snap = DeviceSnapshot::from_discovered(&self.device);
+            if self.device.spec.capabilities.dpi {
+                snap.dpi = self.dpi().ok();
+            }
+            if self.device.spec.capabilities.polling != PollingProtocol::None {
+                snap.polling_rate = self.polling_rate().ok();
+            }
+            if self.device.spec.capabilities.battery {
+                snap.battery = self.battery().ok();
+            }
+            if self.device.spec.capabilities.lighting != LightingProtocol::None {
+                snap.brightness = self.brightness(None).ok();
+            }
+            return snap;
         }
 
         let firmware = self.firmware_version().ok();

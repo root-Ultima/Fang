@@ -14,7 +14,7 @@ use fang_hw::{DeviceRegistry, DeviceSpec};
 use fang_presets::{Profile, ProfileApplyReport, ProfileStore, apply_profile_all};
 use fang_usb::{DeviceSession, DeviceSnapshot, HidTransport, PacketTraceEntry};
 use fang_wire::{
-    DeviceMode, DpiStages, DpiValue, LightingEffect, PollingRate, ScrollMode, Storage,
+    DeviceMode, DpiStages, DpiValue, LightingEffect, PollingRate, Rgb, ScrollMode, Storage,
 };
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
@@ -196,6 +196,10 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/devices/{id}/dpi-stages", post(set_dpi_stages))
         .route("/api/v1/devices/{id}/polling", post(set_polling))
         .route("/api/v1/devices/{id}/lighting", post(set_lighting))
+        .route(
+            "/api/v1/devices/{id}/keyboard-theme",
+            post(set_keyboard_theme),
+        )
         .route("/api/v1/devices/{id}/brightness", post(set_brightness))
         .route("/api/v1/devices/{id}/scroll", post(set_scroll))
         .route("/api/v1/devices/{id}/power", post(set_power))
@@ -326,7 +330,7 @@ async fn list_devices(
         .map_err(ApiError::from_hid)?;
     let mut snapshots = Vec::with_capacity(discovered.len());
     for dev in discovered {
-        if dev.spec.protocol != fang_hw::VendorProtocol::Razer90Byte {
+        if !fang_usb::supports_live_protocol(dev.spec.protocol) {
             snapshots.push(DeviceSnapshot::from_discovered(&dev));
             continue;
         }
@@ -446,6 +450,292 @@ async fn set_brightness(
     let mut session = state.open_session(&id)?;
     session
         .set_brightness(body.brightness, storage, None)
+        .map_err(ApiError::from_hid)?;
+    let snap = session.read_snapshot();
+    state.record_packets(session.packet_trace());
+    Ok(Json(snap))
+}
+
+#[derive(Deserialize)]
+struct SetKeyboardThemeRequest {
+    theme: String,
+}
+
+fn lerp_channel(a: u8, b: u8, num: usize, den: usize) -> u8 {
+    if den == 0 {
+        return a;
+    }
+    let af = i32::from(a);
+    let bf = i32::from(b);
+    let num_i = i32::try_from(num).unwrap_or(0);
+    let den_i = i32::try_from(den).unwrap_or(1).max(1);
+    u8::try_from((af + ((bf - af) * num_i) / den_i).clamp(0, 255)).unwrap_or(a)
+}
+
+fn lerp_rgb(a: Rgb, b: Rgb, num: usize, den: usize) -> Rgb {
+    Rgb::new(
+        lerp_channel(a.r, b.r, num, den),
+        lerp_channel(a.g, b.g, num, den),
+        lerp_channel(a.b, b.b, num, den),
+    )
+}
+
+fn lerp_tri(a: Rgb, b: Rgb, c: Rgb, num: usize, den: usize) -> Rgb {
+    if den == 0 {
+        return a;
+    }
+    let half = den / 2;
+    if num <= half {
+        lerp_rgb(a, b, num, half.max(1))
+    } else {
+        lerp_rgb(b, c, num - half, (den - half).max(1))
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn render_keyboard_theme(theme: &str, rows: usize, cols: usize) -> Option<Vec<Vec<Rgb>>> {
+    let rows = rows.clamp(1, 8);
+    let cols = cols.clamp(1, 24);
+    let max_r = rows.saturating_sub(1).max(1);
+    let max_c = cols.saturating_sub(1).max(1);
+    let mut grid = vec![vec![Rgb::new(0, 0, 0); cols]; rows];
+
+    match theme {
+        "cyberpunk-split" => {
+            for row in &mut grid {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(255, 0, 128),
+                        Rgb::new(140, 40, 255),
+                        Rgb::new(0, 235, 255),
+                        c,
+                        max_c,
+                    );
+                }
+            }
+        }
+        "miami-sunset" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let top = lerp_rgb(Rgb::new(255, 30, 150), Rgb::new(255, 130, 30), c, max_c);
+                    let bot = lerp_rgb(Rgb::new(0, 230, 220), Rgb::new(255, 200, 50), c, max_c);
+                    *cell = lerp_rgb(top, bot, r, max_r);
+                }
+            }
+        }
+        "aurora-borealis" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(35, 20, 160),
+                        Rgb::new(0, 255, 130),
+                        Rgb::new(0, 195, 255),
+                        c + r,
+                        max_c + max_r,
+                    );
+                }
+            }
+        }
+        "synthwave-horizon" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                let row_color = lerp_tri(
+                    Rgb::new(130, 20, 255),
+                    Rgb::new(255, 20, 120),
+                    Rgb::new(255, 185, 20),
+                    r,
+                    max_r,
+                );
+                row.fill(row_color);
+            }
+        }
+        "wasd-tactical" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = Rgb::new(16, 28, 42);
+                    if r == 0 && (c == 1 || (3..=6).contains(&c)) {
+                        *cell = Rgb::new(255, 170, 0);
+                    }
+                    if (r == 2 && c == 3) || (r == 3 && (2..=4).contains(&c)) {
+                        *cell = Rgb::new(0, 255, 95);
+                    }
+                    if (r == 4 && c == 16) || (r == 5 && (15..=17).contains(&c)) {
+                        *cell = Rgb::new(0, 220, 255);
+                    }
+                }
+            }
+        }
+        "fps-redline" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = Rgb::new(12, 16, 36);
+                    if (r == 1 && (2..=6).contains(&c))
+                        || (r == 2 && c == 3)
+                        || (r == 3 && (2..=4).contains(&c))
+                        || (r == 4 && c <= 2)
+                        || (r == 5 && (c <= 2 || (5..=9).contains(&c)))
+                    {
+                        *cell = Rgb::new(255, 24, 48);
+                    }
+                }
+            }
+        }
+        "vaporwave-pastel" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(180, 130, 255),
+                        Rgb::new(255, 120, 200),
+                        Rgb::new(110, 255, 235),
+                        c + r,
+                        max_c + max_r,
+                    );
+                }
+            }
+        }
+        "molten-magma" => {
+            let mid_c = cols / 2;
+            let mid_r = rows / 2;
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let dist = c.abs_diff(mid_c) + r.abs_diff(mid_r) * 2;
+                    let max_d = mid_c + mid_r * 2;
+                    *cell = lerp_tri(
+                        Rgb::new(255, 235, 120),
+                        Rgb::new(255, 65, 0),
+                        Rgb::new(80, 8, 8),
+                        dist.min(max_d),
+                        max_d.max(1),
+                    );
+                }
+            }
+        }
+        "matrix-rain" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let phase = (c * 5 + r * 3) % 7;
+                    *cell = match phase {
+                        0 => Rgb::new(150, 255, 175),
+                        1 | 2 => Rgb::new(0, 255, 70),
+                        3 | 4 => Rgb::new(0, 130, 35),
+                        _ => Rgb::new(0, 40, 12),
+                    };
+                }
+            }
+        }
+        "arctic-frost" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(15, 75, 255),
+                        Rgb::new(75, 210, 255),
+                        Rgb::new(235, 250, 255),
+                        c + r,
+                        max_c + max_r,
+                    );
+                }
+            }
+        }
+        "bioluminescent-reef" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(0, 35, 110),
+                        Rgb::new(0, 245, 200),
+                        Rgb::new(255, 70, 115),
+                        c,
+                        max_c,
+                    );
+                    if r == 0 && c % 4 == 0 {
+                        *cell = Rgb::new(255, 110, 140);
+                    }
+                }
+            }
+        }
+        "golden-hour" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(255, 195, 45),
+                        Rgb::new(255, 110, 35),
+                        Rgb::new(190, 45, 95),
+                        c + r * 2,
+                        max_c + max_r * 2,
+                    );
+                }
+            }
+        }
+        "sakura-night" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = if (r + c * 2) % 5 == 0 {
+                        Rgb::new(255, 155, 200)
+                    } else if (r * 3 + c) % 7 == 0 {
+                        Rgb::new(255, 230, 240)
+                    } else {
+                        Rgb::new(35, 20, 85)
+                    };
+                }
+            }
+        }
+        "hacker-terminal" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = if c < cols / 2 {
+                        Rgb::new(0, 220, 75)
+                    } else {
+                        Rgb::new(255, 175, 0)
+                    };
+                    if (r == 0 && c == 1) || (r == 3 && c == 13) {
+                        *cell = Rgb::new(255, 255, 255);
+                    }
+                }
+            }
+        }
+        "plasma-storm" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell = lerp_tri(
+                        Rgb::new(115, 0, 255),
+                        Rgb::new(0, 210, 255),
+                        Rgb::new(255, 0, 180),
+                        (c * 2 + r * 3) % (max_c * 2 + 1),
+                        max_c * 2,
+                    );
+                }
+            }
+        }
+        "solar-eclipse" => {
+            for (r, row) in grid.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    let is_edge = r == 0 || r == rows - 1 || c == 0 || c == cols - 1;
+                    *cell = if is_edge {
+                        Rgb::new(255, 165, 15)
+                    } else if r == 1 || r == rows - 2 || c == 1 || c == cols - 2 {
+                        Rgb::new(160, 55, 5)
+                    } else {
+                        Rgb::new(14, 10, 26)
+                    };
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(grid)
+}
+
+async fn set_keyboard_theme(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+    Json(body): Json<SetKeyboardThemeRequest>,
+) -> Result<Json<DeviceSnapshot>, ApiError> {
+    let mut session = state.open_session(&id)?;
+    let rows = usize::from(session.spec().capabilities.matrix_rows.max(6));
+    let cols = usize::from(session.spec().capabilities.matrix_cols.max(22));
+    let grid = render_keyboard_theme(&body.theme, rows, cols).ok_or_else(|| {
+        ApiError::bad_request(format!("unknown keyboard matrix theme '{}'", body.theme))
+    })?;
+    session
+        .set_custom_matrix_frame(&grid)
         .map_err(ApiError::from_hid)?;
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());

@@ -649,7 +649,7 @@
   </main>
 
   <footer>
-    <div><strong>Fang</strong> · Open Source · MIT / Apache-2.0</div>
+    <div><strong>Fang</strong> · Open Source · MIT / Apache-2.0 · Made with Grok Build</div>
   </footer>
 
   <div id="toast" class="toast"></div>
@@ -919,6 +919,26 @@
         const br = d.brightness ?? 180;
         const brPct = Math.round(br * 100 / 255);
         const swatches = ['#00FF66', '#38BDF8', '#A855F7', '#FF2A5F', '#FF7A00', '#FFFFFF'];
+        const hasMatrix = (cap.matrix_rows || 0) > 0 && (cap.matrix_cols || 0) > 0 && d.spec.protocol === 'razer90_byte';
+        const matrixGroup = hasMatrix ? `
+              <optgroup label="Per-Key Keyboard Art (6×22 Matrix)">
+                <option value="kb:cyberpunk-split">Cyberpunk Split (Pink → Violet → Cyan)</option>
+                <option value="kb:miami-sunset">Miami Vice Sunset Gradient</option>
+                <option value="kb:aurora-borealis">Aurora Borealis (Indigo → Emerald → Aqua)</option>
+                <option value="kb:synthwave-horizon">Synthwave Horizon Rows</option>
+                <option value="kb:wasd-tactical">WASD Esports Tactical (Emerald + Amber + Cyan)</option>
+                <option value="kb:fps-redline">FPS Pro Redline (Crimson Combat Keys)</option>
+                <option value="kb:vaporwave-pastel">Vaporwave Pastel Diagonal</option>
+                <option value="kb:molten-magma">Molten Magma Core</option>
+                <option value="kb:matrix-rain">Matrix Digital Rain</option>
+                <option value="kb:arctic-frost">Arctic Frost Sweep</option>
+                <option value="kb:bioluminescent-reef">Bioluminescent Reef</option>
+                <option value="kb:golden-hour">Golden Hour Glow</option>
+                <option value="kb:sakura-night">Sakura Night Sky</option>
+                <option value="kb:hacker-terminal">Hacker Terminal (Phosphor Green / Amber Split)</option>
+                <option value="kb:plasma-storm">Plasma Storm</option>
+                <option value="kb:solar-eclipse">Solar Eclipse Perimeter Ring</option>
+              </optgroup>` : '';
         cards += `
           <div class="control-box">
             <h3>Lighting <span class="val-badge" id="br-val">${brPct}%</span></h3>
@@ -937,37 +957,68 @@
               <input type="color" value="#00ff66" onchange="setStaticHex('${d.id}', this.value)" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" />
             </div>
             <select class="catalog-input" style="margin-bottom:0;" onchange="applyColorPreset('${d.id}', this.value); this.selectedIndex=0;">
-              <option value="">✨ Choose a lighting preset…</option>
-              <optgroup label="Solid Colors">
+              <option value="">✨ Choose from 65+ color profiles &amp; effects…</option>
+              ${matrixGroup}
+              <optgroup label="Reactive Key Flash (On Keystroke)">
+                <option value="fx:reactive_green">Reactive Neon Emerald (Medium)</option>
+                <option value="fx:reactive_cyan">Reactive Cyber Cyan (Medium)</option>
+                <option value="fx:reactive_crimson">Reactive Crimson Flash (Fast)</option>
+                <option value="fx:reactive_violet">Reactive Ultraviolet (Medium)</option>
+                <option value="fx:reactive_gold">Reactive Laser Gold (Fast)</option>
+                <option value="fx:reactive_pink">Reactive Plasma Pink (Medium)</option>
+                <option value="fx:reactive_ice">Reactive Glacier Ice (Slow)</option>
+                <option value="fx:reactive_white">Reactive Crisp White (Fast)</option>
+              </optgroup>
+              <optgroup label="Starlight &amp; Twinkle Galaxies">
+                <option value="fx:starlight_random">Starlight Galaxy (Random)</option>
+                <option value="fx:starlight_cyber">Starlight Cyberpunk (Cyan &amp; Magenta)</option>
+                <option value="fx:starlight_emerald">Starlight Emerald Nebula (Green &amp; Aqua)</option>
+                <option value="fx:starlight_blood">Starlight Blood Moon (Crimson &amp; Ember)</option>
+                <option value="fx:starlight_gold">Starlight Gold Dust (Gold &amp; White)</option>
+                <option value="fx:starlight_sakura">Starlight Sakura (Blossom &amp; Indigo)</option>
+                <option value="fx:starlight_aurora">Starlight Aurora (Mint &amp; Violet)</option>
+                <option value="fx:starlight_ice">Starlight Glacier (Ice White)</option>
+              </optgroup>
+              <optgroup label="Dual-Color Breathing">
+                <option value="fx:breathe_random">Random Color Breathing</option>
+                <option value="fx:breathe_cyber">Cyberpunk Breathe (Cyan &amp; Magenta)</option>
+                <option value="fx:breathe_fire">Ember Breathe (Crimson &amp; Gold)</option>
+                <option value="fx:breathe_toxic">Toxic Breathe (Emerald &amp; Ultraviolet)</option>
+                <option value="fx:breathe_ocean">Abyssal Ocean (Cobalt &amp; Aqua)</option>
+                <option value="fx:breathe_sunset">Miami Sunset (Orange &amp; Pink)</option>
+                <option value="fx:breathe_frost">Arctic Frost (Ice White &amp; Sky Blue)</option>
+                <option value="fx:breathe_vampire">Vampire Nocturne (Blood Red &amp; Purple)</option>
+              </optgroup>
+              <optgroup label="Wave, Wheel &amp; Spectrum Flows">
+                <option value="fx:wave_right">Rainbow Wave (Right)</option>
+                <option value="fx:wave_left">Rainbow Wave (Left)</option>
+                <option value="fx:wave_fast">Turbo Rainbow Wave (Fast)</option>
+                <option value="fx:wheel_right">Color Wheel Spin (Clockwise)</option>
+                <option value="fx:wheel_left">Color Wheel Spin (Counter-Clockwise)</option>
+                <option value="fx:spectrum">Smooth Spectrum Cycle</option>
+                <option value="fx:off">Lights Off (Stealth)</option>
+              </optgroup>
+              <optgroup label="Calibrated Solid Colors">
                 <option value="hex:#00FF66">Neon Emerald</option>
                 <option value="hex:#38BDF8">Cyber Cyan</option>
                 <option value="hex:#00E5FF">Electric Aqua</option>
+                <option value="hex:#14B8A6">Deep Teal</option>
                 <option value="hex:#A855F7">Ultraviolet</option>
+                <option value="hex:#7C3AED">Royal Amethyst</option>
                 <option value="hex:#EC4899">Synthwave Pink</option>
                 <option value="hex:#FF2A5F">Crimson Pulse</option>
+                <option value="hex:#DC2626">Tactical Red</option>
                 <option value="hex:#FF4500">Solar Flare</option>
                 <option value="hex:#FF7A00">Sunset Amber</option>
                 <option value="hex:#FACC15">Laser Gold</option>
                 <option value="hex:#84CC16">Toxic Lime</option>
+                <option value="hex:#10B981">Mint Phosphor</option>
                 <option value="hex:#E0F2FE">Glacier Ice</option>
                 <option value="hex:#3B82F6">Cobalt Blue</option>
                 <option value="hex:#6366F1">Midnight Indigo</option>
                 <option value="hex:#F472B6">Sakura Blossom</option>
                 <option value="hex:#FFFFFF">Pure White</option>
                 <option value="hex:#FFE4B5">Warm Tungsten</option>
-              </optgroup>
-              <optgroup label="Animated Effects">
-                <option value="fx:wave_right">Rainbow Wave (Right)</option>
-                <option value="fx:wave_left">Rainbow Wave (Left)</option>
-                <option value="fx:spectrum">Smooth Spectrum Cycle</option>
-                <option value="fx:breathe_random">Random Breathing</option>
-                <option value="fx:breathe_cyber">Cyberpunk Breathe (Cyan &amp; Magenta)</option>
-                <option value="fx:breathe_fire">Ember Breathe (Red &amp; Gold)</option>
-                <option value="fx:starlight_random">Starlight Twinkle (Random)</option>
-                <option value="fx:starlight_ice">Starlight Twinkle (Glacier)</option>
-                <option value="fx:reactive_green">Reactive Key Flash (Neon Green)</option>
-                <option value="fx:reactive_cyan">Reactive Key Flash (Cyber Cyan)</option>
-                <option value="fx:off">Lights Off (Stealth)</option>
               </optgroup>
             </select>
           </div>`;
@@ -1064,23 +1115,53 @@
       const color = { r: parseInt(h.slice(0,2),16), g: parseInt(h.slice(2,4),16), b: parseInt(h.slice(4,6),16) };
       setEffect(id, { kind:'static', color });
     }
+    async function setKeyboardTheme(id, theme) {
+      try {
+        updateDevice(await api(`/api/v1/devices/${id}/keyboard-theme`, { method:'POST', body: JSON.stringify({ theme }) }));
+        notify(`Applied keyboard matrix theme`);
+      } catch (e) { notify(e.message); }
+    }
     function applyColorPreset(id, val) {
       if (!val) return;
       if (val.startsWith('hex:')) {
         setStaticHex(id, val.slice(4));
         return;
       }
+      if (val.startsWith('kb:')) {
+        setKeyboardTheme(id, val.slice(3));
+        return;
+      }
       const fx = {
         'fx:wave_right': { kind:'wave', direction:'right', speed:40 },
         'fx:wave_left': { kind:'wave', direction:'left', speed:40 },
+        'fx:wave_fast': { kind:'wave', direction:'right', speed:16 },
+        'fx:wheel_right': { kind:'wheel', direction:'right', speed:32 },
+        'fx:wheel_left': { kind:'wheel', direction:'left', speed:32 },
         'fx:spectrum': { kind:'spectrum' },
         'fx:breathe_random': { kind:'breathing_random' },
         'fx:breathe_cyber': { kind:'breathing_dual', primary:{r:56,g:189,b:248}, secondary:{r:236,g:72,b:153} },
         'fx:breathe_fire': { kind:'breathing_dual', primary:{r:255,g:42,b:95}, secondary:{r:250,g:204,b:21} },
+        'fx:breathe_toxic': { kind:'breathing_dual', primary:{r:0,g:255,b:102}, secondary:{r:168,g:85,b:247} },
+        'fx:breathe_ocean': { kind:'breathing_dual', primary:{r:37,g:99,b:235}, secondary:{r:0,g:229,b:255} },
+        'fx:breathe_sunset': { kind:'breathing_dual', primary:{r:255,g:122,b:0}, secondary:{r:236,g:72,b:153} },
+        'fx:breathe_frost': { kind:'breathing_dual', primary:{r:224,g:242,b:254}, secondary:{r:56,g:189,b:248} },
+        'fx:breathe_vampire': { kind:'breathing_dual', primary:{r:220,g:38,b:38}, secondary:{r:124,g:58,b:237} },
         'fx:starlight_random': { kind:'starlight_random', speed:2 },
+        'fx:starlight_cyber': { kind:'starlight_dual', primary:{r:0,g:235,b:255}, secondary:{r:255,g:0,b:140}, speed:2 },
+        'fx:starlight_emerald': { kind:'starlight_dual', primary:{r:0,g:255,b:102}, secondary:{r:0,g:229,b:255}, speed:2 },
+        'fx:starlight_blood': { kind:'starlight_dual', primary:{r:255,g:20,b:50}, secondary:{r:255,g:120,b:0}, speed:2 },
+        'fx:starlight_gold': { kind:'starlight_dual', primary:{r:250,g:204,b:21}, secondary:{r:255,g:255,b:255}, speed:2 },
+        'fx:starlight_sakura': { kind:'starlight_dual', primary:{r:244,g:114,b:182}, secondary:{r:99,g:102,b:241}, speed:2 },
+        'fx:starlight_aurora': { kind:'starlight_dual', primary:{r:16,g:185,b:129}, secondary:{r:168,g:85,b:247}, speed:2 },
         'fx:starlight_ice': { kind:'starlight_single', color:{r:224,g:242,b:254}, speed:2 },
         'fx:reactive_green': { kind:'reactive', color:{r:0,g:255,b:102}, speed:2 },
         'fx:reactive_cyan': { kind:'reactive', color:{r:56,g:189,b:248}, speed:2 },
+        'fx:reactive_crimson': { kind:'reactive', color:{r:255,g:30,b:60}, speed:1 },
+        'fx:reactive_violet': { kind:'reactive', color:{r:168,g:85,b:247}, speed:2 },
+        'fx:reactive_gold': { kind:'reactive', color:{r:250,g:204,b:21}, speed:1 },
+        'fx:reactive_pink': { kind:'reactive', color:{r:236,g:72,b:153}, speed:2 },
+        'fx:reactive_ice': { kind:'reactive', color:{r:224,g:242,b:254}, speed:3 },
+        'fx:reactive_white': { kind:'reactive', color:{r:255,g:255,b:255}, speed:1 },
         'fx:off': { kind:'off' },
       }[val];
       if (fx) setEffect(id, fx);

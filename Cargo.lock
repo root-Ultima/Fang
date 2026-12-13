@@ -229,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "fang-cli"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "fang-hub"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "axum",
  "fang-hw",
@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "fang-hw"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "fang-wire",
  "serde",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "fang-presets"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "fang-hw",
  "fang-usb",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "fang-usb"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "fang-hw",
  "fang-wire",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "fang-wire"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "serde",
  "thiserror",
