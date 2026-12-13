@@ -5,8 +5,8 @@
 <h1 align="center">Fang</h1>
 
 <p align="center">
-  <a href="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml"><img src="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/root-Ultima/Fang/releases/latest"><img src="https://img.shields.io/github/v/release/root-Ultima/Fang?color=00ff66&label=release" alt="Latest Release" /></a>
+  <a href="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml"><img src="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://github.com/root-Ultima/Fang/releases/tag/v2.1.0"><img src="https://img.shields.io/github/v/release/root-Ultima/Fang?sort=semver&color=00ff66&label=release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Rust-100%25%20Memory%20Safe-44d62c?logo=rust" alt="100% Memory-Safe Rust" />
   <img src="https://img.shields.io/badge/footprint-3.18%20MB-22e3a1" alt="3.18 MB Binary" />
   <img src="https://img.shields.io/badge/RAM-%3C10%20MB-38bdf8" alt="Under 10 MB RAM" />
