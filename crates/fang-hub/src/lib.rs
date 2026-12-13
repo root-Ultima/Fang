@@ -208,6 +208,7 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/profiles/{name}/apply", post(apply_profile))
         .route("/api/v1/packets", get(list_packets))
         .route("/api/v1/catalog", get(search_catalog))
+        .route("/api/v1/startup", get(get_startup).post(set_startup))
         .route("/api/v1/shutdown", post(request_shutdown))
         .layer(middleware::from_fn(block_cross_site_writes))
         .layer(TraceLayer::new_for_http())
@@ -274,6 +275,149 @@ async fn bind_with_retry(addr: SocketAddr) -> std::io::Result<TcpListener> {
             std::io::ErrorKind::AddrInUse,
             "previous Fang instance did not release port in time",
         )
+    }))
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct UserPreferences {
+    #[serde(default)]
+    startup_prompt_seen: bool,
+    #[serde(default)]
+    start_on_boot: bool,
+}
+
+#[derive(Serialize)]
+struct StartupResponse {
+    prompt_seen: bool,
+    enabled: bool,
+    supported: bool,
+}
+
+#[derive(Deserialize)]
+struct SetStartupRequest {
+    enabled: bool,
+}
+
+fn preferences_path() -> std::path::PathBuf {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.trim().is_empty()
+    {
+        return std::path::PathBuf::from(xdg)
+            .join("fang")
+            .join("preferences.json");
+    }
+    if let Ok(appdata) = std::env::var("APPDATA")
+        && !appdata.trim().is_empty()
+    {
+        return std::path::PathBuf::from(appdata)
+            .join("fang")
+            .join("preferences.json");
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+    {
+        return std::path::PathBuf::from(home)
+            .join(".config")
+            .join("fang")
+            .join("preferences.json");
+    }
+    std::path::PathBuf::from(".fang").join("preferences.json")
+}
+
+fn load_preferences() -> UserPreferences {
+    let path = preferences_path();
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_preferences(prefs: &UserPreferences) -> std::io::Result<()> {
+    let path = preferences_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let body = serde_json::to_string_pretty(prefs).map_err(std::io::Error::other)?;
+    std::fs::write(path, body)
+}
+
+fn apply_os_autostart(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        if enabled {
+            let exe =
+                std::env::current_exe().map_err(|e| format!("failed to locate fang.exe: {e}"))?;
+            let value = format!("\"{}\" serve --no-open", exe.display());
+            let status = std::process::Command::new("reg")
+                .args([
+                    "add", RUN_KEY, "/v", "Fang", "/t", "REG_SZ", "/d", &value, "/f",
+                ])
+                .status()
+                .map_err(|e| format!("failed to run reg.exe: {e}"))?;
+            if !status.success() {
+                return Err("failed to register Fang startup entry".to_owned());
+            }
+        } else {
+            let _ = std::process::Command::new("reg")
+                .args(["delete", RUN_KEY, "/v", "Fang", "/f"])
+                .status();
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let home = std::env::var("HOME").map_err(|_| "HOME not set".to_owned())?;
+        let desktop_path = std::path::PathBuf::from(home)
+            .join(".config")
+            .join("autostart")
+            .join("fang.desktop");
+        if enabled {
+            let exe = std::env::current_exe()
+                .map_err(|e| format!("failed to locate fang binary: {e}"))?;
+            if let Some(parent) = desktop_path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let entry = format!(
+                "[Desktop Entry]\nType=Application\nName=Fang\nExec=\"{}\" serve --no-open\nX-GNOME-Autostart-enabled=true\n",
+                exe.display()
+            );
+            std::fs::write(desktop_path, entry).map_err(|e| e.to_string())?;
+        } else {
+            let _ = std::fs::remove_file(desktop_path);
+        }
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = enabled;
+        Ok(())
+    }
+}
+
+async fn get_startup() -> Json<StartupResponse> {
+    let prefs = load_preferences();
+    Json(StartupResponse {
+        prompt_seen: prefs.startup_prompt_seen,
+        enabled: prefs.start_on_boot,
+        supported: cfg!(any(target_os = "windows", target_os = "linux")),
+    })
+}
+
+async fn set_startup(
+    Json(body): Json<SetStartupRequest>,
+) -> Result<Json<StartupResponse>, ApiError> {
+    apply_os_autostart(body.enabled).map_err(ApiError::bad_request)?;
+    let prefs = UserPreferences {
+        startup_prompt_seen: true,
+        start_on_boot: body.enabled,
+    };
+    save_preferences(&prefs)
+        .map_err(|e| ApiError::bad_request(format!("failed to save preferences: {e}")))?;
+    Ok(Json(StartupResponse {
+        prompt_seen: true,
+        enabled: body.enabled,
+        supported: cfg!(any(target_os = "windows", target_os = "linux")),
     }))
 }
 

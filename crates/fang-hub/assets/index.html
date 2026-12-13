@@ -652,6 +652,20 @@
     <div><strong>Fang</strong> · Open Source · MIT / Apache-2.0 · Made with Grok Build</div>
   </footer>
 
+  <div id="startup-modal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(3,6,11,0.78);backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:20px;">
+    <div style="width:100%;max-width:460px;background:var(--panel);border:1px solid var(--border-hi);border-radius:16px;padding:24px;box-shadow:0 24px 64px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:14px;">
+      <div style="font-family:var(--mono);font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);">First-Time Setup</div>
+      <h2 style="margin:0;font-size:21px;line-height:1.25;">Start Fang when your computer boots up?</h2>
+      <p style="margin:0;font-size:13.5px;color:var(--muted);line-height:1.55;">
+        Keep your mouse DPI, polling rate, and keyboard lighting ready the moment you log in. Uses under 10 MB of RAM and stays 100% offline.
+      </p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px;">
+        <button id="startup-no-btn" class="btn" disabled style="opacity:0.55;cursor:not-allowed;" onclick="respondStartup(false)">No, maybe later (5)</button>
+        <button id="startup-yes-btn" class="btn active-opt" onclick="respondStartup(true)">Yes, start on boot</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -1202,8 +1216,49 @@
       `).join('');
     }
 
+    let startupCountdownTimer = null;
+    async function checkFirstTimeStartup() {
+      try {
+        const s = await api('/api/v1/startup');
+        if (s.prompt_seen) return;
+        const modal = document.getElementById('startup-modal');
+        const noBtn = document.getElementById('startup-no-btn');
+        let remaining = 5;
+        noBtn.disabled = true;
+        noBtn.style.opacity = '0.55';
+        noBtn.style.cursor = 'not-allowed';
+        noBtn.textContent = `No, maybe later (${remaining})`;
+        modal.style.display = 'flex';
+        startupCountdownTimer = setInterval(() => {
+          remaining -= 1;
+          if (remaining > 0) {
+            noBtn.textContent = `No, maybe later (${remaining})`;
+          } else {
+            clearInterval(startupCountdownTimer);
+            startupCountdownTimer = null;
+            noBtn.disabled = false;
+            noBtn.style.opacity = '1';
+            noBtn.style.cursor = 'pointer';
+            noBtn.textContent = 'No, maybe later';
+          }
+        }, 1000);
+      } catch (_) {}
+    }
+    async function respondStartup(enabled) {
+      if (startupCountdownTimer) {
+        clearInterval(startupCountdownTimer);
+        startupCountdownTimer = null;
+      }
+      document.getElementById('startup-modal').style.display = 'none';
+      try {
+        await api('/api/v1/startup', { method:'POST', body: JSON.stringify({ enabled }) });
+        notify(enabled ? 'Fang will start automatically on boot' : 'Startup on boot disabled');
+      } catch (e) { notify(e.message); }
+    }
+
     refreshAll();
     loadCatalog('');
+    checkFirstTimeStartup();
   </script>
 </body>
 </html>
