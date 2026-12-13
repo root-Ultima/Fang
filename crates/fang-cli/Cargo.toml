@@ -1,0 +1,30 @@
+[package]
+name = "fang-cli"
+description = "Single-binary CLI and local control daemon replacing Razer Synapse in 100% pure Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "fang"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+fang-hub = { workspace = true }
+fang-hw = { workspace = true }
+fang-usb = { workspace = true }
+fang-presets = { workspace = true }
+fang-wire = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

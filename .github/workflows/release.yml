@@ -1,0 +1,166 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Windows x86_64 (.exe + Inno Setup Installer)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Determine release version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Build release fang.exe
+        run: cargo build --release --target x86_64-pc-windows-msvc --bin fang
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Stage standalone fang.exe and build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\fang.exe target\release\fang.exe -Force
+          Copy-Item target\x86_64-pc-windows-msvc\release\fang.exe "dist\fang-${{ steps.meta.outputs.tag }}-x86_64-pc-windows-msvc.exe"
+          & $iscc "/DAppVersion=${{ steps.meta.outputs.version }}" installer\fang.iss
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: dist/*
+
+  build-linux:
+    name: Linux x86_64 (.tar.gz)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Determine release version
+        id: meta
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build release fang
+        run: cargo build --release --bin fang
+
+      - name: Package tarball
+        run: |
+          mkdir -p dist
+          tar -C target/release -czf "dist/fang-${{ steps.meta.outputs.tag }}-x86_64-unknown-linux-gnu.tar.gz" fang
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: dist/*
+
+  build-macos:
+    name: macOS (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Determine release version
+        id: meta
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build release fang
+        run: cargo build --release --target ${{ matrix.target }} --bin fang
+
+      - name: Package tarball
+        run: |
+          mkdir -p dist
+          tar -C "target/${{ matrix.target }}/release" -czf "dist/fang-${{ steps.meta.outputs.tag }}-${{ matrix.target }}.tar.gz" fang
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.target }}
+          path: dist/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux, build-macos]
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Build release notes from the changelog
+        run: |
+          {
+            echo "### Downloads"
+            echo "- **Windows installer**: \`Fang-Setup-*-x86_64.exe\`"
+            echo "- **Windows app**: \`fang-*-x86_64-pc-windows-msvc.exe\`"
+            echo "- **Linux**: \`fang-*-x86_64-unknown-linux-gnu.tar.gz\`"
+            echo "- **macOS**: \`fang-*-apple-darwin.tar.gz\`"
+            echo "- **Checksums**: \`SHA256SUMS.txt\`"
+            echo ""
+            cat CHANGELOG.md
+          } > release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: "Fang ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          generate_release_notes: false
+          body_path: release-notes.md
+          files: release-assets/*

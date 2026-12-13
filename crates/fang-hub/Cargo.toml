@@ -1,0 +1,30 @@
+[package]
+name = "fang-hub"
+description = "Ultra-lightweight local HTTP API and embedded zero-bloat Web Control Panel for Fang"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true }
+http = { workspace = true }
+fang-hw = { workspace = true }
+fang-usb = { workspace = true }
+fang-presets = { workspace = true }
+fang-wire = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+tempfile = { workspace = true }
+tower = { workspace = true }

@@ -1,0 +1,17 @@
+doc-valid-idents = [
+    "..",
+    "BlackWidow",
+    "DeathAdder",
+    "DeathStalker",
+    "HyperPolling",
+    "HyperScroll",
+    "HyperShift",
+    "HyperSpeed",
+    "OpenRazer",
+    "PrintScreen",
+    "RazerKey",
+    "SmartReel",
+    "Tartarus",
+    "HidApi",
+    "WinUSB",
+]

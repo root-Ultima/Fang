@@ -1,0 +1,16 @@
+[package]
+name = "fang-wire"
+description = "Clean-room pure-Rust implementation of the Razer 90-byte USB HID wire protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }

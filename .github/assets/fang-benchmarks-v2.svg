@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-label="Fang vs vendor peripheral software: Idle RAM and Install Size comparison">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060a0f" />
+      <stop offset="100%" stop-color="#0b131b" />
+    </linearGradient>
+    <linearGradient id="heavyRed" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#991b1b" />
+      <stop offset="100%" stop-color="#ef4444" />
+    </linearGradient>
+    <linearGradient id="heavyOrange" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9a3412" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+    <linearGradient id="heavySlate" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#475569" />
+      <stop offset="100%" stop-color="#94a3b8" />
+    </linearGradient>
+    <linearGradient id="fangGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00ff66" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="760" rx="20" fill="url(#bg)" stroke="#1e2d3d" stroke-width="1.5" />
+
+  <!-- Top KPI Highlight Strip -->
+  <g transform="translate(36, 28)">
+    <rect x="0" y="0" width="356" height="92" rx="14" fill="rgba(0,255,102,0.08)" stroke="rgba(0,255,102,0.45)" stroke-width="1.4" />
+    <text x="22" y="42" fill="#00ff66" font-family="Inter, Segoe UI, sans-serif" font-size="30" font-weight="800">99.4% Less RAM</text>
+    <text x="22" y="68" fill="#a7c4b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">&lt; 10 MB vs 1,582 MB (Synapse 4)</text>
+
+    <rect x="386" y="0" width="356" height="92" rx="14" fill="rgba(56,189,248,0.08)" stroke="rgba(56,189,248,0.45)" stroke-width="1.4" />
+    <text x="408" y="42" fill="#38bdf8" font-family="Inter, Segoe UI, sans-serif" font-size="30" font-weight="800">1,130x Smaller</text>
+    <text x="408" y="68" fill="#a7c4b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">3.13 MB vs 3,540 MB (iCUE 5)</text>
+
+    <rect x="772" y="0" width="356" height="92" rx="14" fill="rgba(0,255,102,0.06)" stroke="rgba(0,255,102,0.35)" stroke-width="1.4" />
+    <text x="794" y="42" fill="#f1f5f9" font-family="Inter, Segoe UI, sans-serif" font-size="30" font-weight="800">0 Background Bloat</text>
+    <text x="794" y="68" fill="#a7c4b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">0 MB RAM when closed · No login</text>
+  </g>
+
+  <!-- Chart 1: Idle RAM (Full Width, Big Bars) -->
+  <g transform="translate(36, 146)">
+    <rect width="1128" height="278" rx="16" fill="#0b121a" stroke="#1b2938" stroke-width="1.3" />
+    <text x="26" y="38" fill="#f1f5f9" font-family="Inter, Segoe UI, sans-serif" font-size="20" font-weight="700">Idle Memory Usage (RAM)</text>
+    <text x="1102" y="38" text-anchor="end" fill="#00ff66" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">LOWER IS BETTER</text>
+
+    <!-- Synapse 4: 1582 MB (720px) -->
+    <text x="26" y="82" fill="#e2e8f0" font-family="Inter, Segoe UI, sans-serif" font-size="15" font-weight="600">Razer Synapse 4</text>
+    <rect x="220" y="64" width="720" height="26" rx="7" fill="url(#heavyRed)" />
+    <text x="954" y="83" fill="#fca5a5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">1,582 MB</text>
+
+    <!-- SteelSeries GG: 1215 MB (553px) -->
+    <text x="26" y="122" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="15">SteelSeries GG</text>
+    <rect x="220" y="104" width="553" height="26" rx="7" fill="url(#heavyOrange)" />
+    <text x="787" y="123" fill="#fdba74" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">1,215 MB</text>
+
+    <!-- Logitech G HUB: 866 MB (394px) -->
+    <text x="26" y="162" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="15">Logitech G HUB</text>
+    <rect x="220" y="144" width="394" height="26" rx="7" fill="url(#heavySlate)" />
+    <text x="628" y="163" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">866 MB</text>
+
+    <!-- Armoury Crate: 798 MB (363px) -->
+    <text x="26" y="202" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="15">ASUS Armoury Crate</text>
+    <rect x="220" y="184" width="363" height="26" rx="7" fill="url(#heavySlate)" />
+    <text x="597" y="203" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">798 MB</text>
+
+    <!-- Fang Winner Row -->
+    <rect x="14" y="224" width="1100" height="42" rx="10" fill="rgba(0,255,102,0.12)" stroke="#00ff66" stroke-width="1.5" />
+    <text x="28" y="251" fill="#00ff66" font-family="Inter, Segoe UI, sans-serif" font-size="17" font-weight="800">FANG</text>
+    <rect x="220" y="232" width="10" height="26" rx="4" fill="url(#fangGlow)" />
+    <text x="244" y="251" fill="#00ff66" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="800">&lt; 10 MB RAM</text>
+    <text x="1096" y="251" text-anchor="end" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">158x LESS RAM THAN SYNAPSE 4</text>
+  </g>
+
+  <!-- Chart 2: Installed Disk Size (Full Width, Big Bars) -->
+  <g transform="translate(36, 444)">
+    <rect width="1128" height="278" rx="16" fill="#0b121a" stroke="#1b2938" stroke-width="1.3" />
+    <text x="26" y="38" fill="#f1f5f9" font-family="Inter, Segoe UI, sans-serif" font-size="20" font-weight="700">Installed Disk Footprint</text>
+    <text x="1102" y="38" text-anchor="end" fill="#00ff66" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">LOWER IS BETTER</text>
+
+    <!-- Corsair iCUE 5: 3540 MB (720px) -->
+    <text x="26" y="82" fill="#e2e8f0" font-family="Inter, Segoe UI, sans-serif" font-size="15" font-weight="600">Corsair iCUE 5</text>
+    <rect x="220" y="64" width="720" height="26" rx="7" fill="url(#heavyRed)" />
+    <text x="954" y="83" fill="#fca5a5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">3,540 MB</text>
+
+    <!-- SteelSeries GG: 1300 MB (264px) -->
+    <text x="26" y="122" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="15">SteelSeries GG</text>
+    <rect x="220" y="104" width="264" height="26" rx="7" fill="url(#heavyOrange)" />
+    <text x="498" y="123" fill="#fdba74" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">1,300 MB</text>
+
+    <!-- Armoury Crate: 815 MB (166px) -->
+    <text x="26" y="162" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="15">ASUS Armoury Crate</text>
+    <rect x="220" y="144" width="166" height="26" rx="7" fill="url(#heavySlate)" />
+    <text x="400" y="163" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">815 MB</text>
+
+    <!-- Synapse 4: 718 MB (146px) -->
+    <text x="26" y="202" fill="#cbd5e1" font-family="Inter, Segoe UI, sans-serif" font-size="15">Razer Synapse 4</text>
+    <rect x="220" y="184" width="146" height="26" rx="7" fill="url(#heavySlate)" />
+    <text x="380" y="203" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">718 MB</text>
+
+    <!-- Fang Winner Row -->
+    <rect x="14" y="224" width="1100" height="42" rx="10" fill="rgba(0,255,102,0.12)" stroke="#00ff66" stroke-width="1.5" />
+    <text x="28" y="251" fill="#00ff66" font-family="Inter, Segoe UI, sans-serif" font-size="17" font-weight="800">FANG</text>
+    <rect x="220" y="232" width="8" height="26" rx="4" fill="url(#fangGlow)" />
+    <text x="242" y="251" fill="#00ff66" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="800">3.13 MB SINGLE BINARY</text>
+    <text x="1096" y="251" text-anchor="end" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">1,130x SMALLER THAN iCUE 5</text>
+  </g>
+
+  <text x="36" y="744" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Sources: OpenMouse Windows 11 Benchmark (Oct 2026), Tom's Hardware (2025), TechOnRamen (Oct 2026), and direct fang.exe measurement (3,287,040 bytes).</text>
+</svg>

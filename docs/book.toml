@@ -1,0 +1,11 @@
+[book]
+title = "The Fang Book"
+description = "Ultra-lightweight pure-Rust Razer Synapse replacement"
+authors = ["Fang Contributors"]
+language = "en"
+src = "src"
+
+[output.html]
+default-theme = "coal"
+preferred-dark-theme = "coal"
+git-repository-url = "https://github.com/root-Ultima/Fang"

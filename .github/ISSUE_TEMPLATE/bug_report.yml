@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a hardware quirk, protocol bug, or CLI/daemon issue in Fang.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Fang rock-solid across every Razer peripheral!
+        Please include the output of `fang doctor` and `fang info --json` if possible.
+
+  - type: input
+    id: device
+    attributes:
+      label: Razer Device & USB PID
+      description: Device name and USB VID:PID (from `fang list`, `lsusb`, or Windows Device Manager).
+      placeholder: "Razer Viper V3 Pro (Wireless) — 1532:00C1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (x86_64)
+        - Linux (aarch64)
+        - Windows 11 / 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Exact `fang` command or Web Control Panel action that triggered the issue.
+      placeholder: |
+        1. Run `fang poll set 8000`
+        2. Observe response...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics (`fang doctor` / packet trace)
+      description: Output of `fang doctor` and any 90-byte HID packet trace from the Web Control Panel.
+      render: text

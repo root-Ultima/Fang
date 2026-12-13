@@ -1,0 +1,26 @@
+name: Device Support / Feature Request
+description: Request support for a new Razer USB PID or propose a new Fang capability.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: summary
+    attributes:
+      label: Device or Feature Summary
+      placeholder: "Add native catalog entry for Razer <Model> (1532:XXXX)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Hardware Details / Motivation
+      description: Include USB PID (wired + wireless dongle if applicable), expected DPI/polling/RGB capabilities, or the workflow you want supported.
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Tested with Generic 0x1532 Fallback or TOML Overlay?
+      description: Let us know if the device already partially works via Fang's generic `0x1532` fallback or a custom `devices.toml` overlay.

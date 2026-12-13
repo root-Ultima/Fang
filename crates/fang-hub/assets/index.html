@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FANG — Precision Hardware Control Panel</title>
+  <style>
+    :root {
+      --bg: #05080c;
+      --bg-grid: rgba(0, 255, 102, 0.03);
+      --surface: rgba(11, 17, 25, 0.88);
+      --surface-solid: #0b1119;
+      --surface-2: rgba(16, 25, 36, 0.92);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(0, 255, 102, 0.42);
+      --text: #f1f5f9;
+      --muted: #8a9bb2;
+      --accent: #00ff66;
+      --accent-rgb: 0, 255, 102;
+      --accent-dim: rgba(0, 255, 102, 0.12);
+      --cyan: #38bdf8;
+      --purple: #a855f7;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --mono: "Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.7); }
+      50% { opacity: 0.75; box-shadow: 0 0 0 7px rgba(var(--accent-rgb), 0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes chromaFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    @keyframes asciiGlow {
+      0%, 100% { text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.35); }
+      50% { text-shadow: 0 0 20px rgba(var(--accent-rgb), 0.65), 0 0 3px rgba(56, 189, 248, 0.35); }
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      font-size: 15.5px;
+      line-height: 1.5;
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 60% 40% at 15% -5%, rgba(var(--accent-rgb), 0.11), transparent 65%),
+        radial-gradient(ellipse 50% 35% at 88% 5%, rgba(56, 189, 248, 0.09), transparent 60%),
+        linear-gradient(var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      background: rgba(5, 8, 12, 0.82);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .ascii-logo {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 7.5px;
+      line-height: 1.05;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      animation: asciiGlow 4s ease-in-out infinite;
+      user-select: none;
+    }
+
+    .brand-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      border-left: 1px solid var(--border);
+      padding-left: 14px;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-sub {
+      color: var(--muted);
+      font-size: 11.5px;
+      font-family: var(--mono);
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .pill.ok {
+      border-color: rgba(var(--accent-rgb), 0.38);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .pill.cyan {
+      border-color: rgba(56, 189, 248, 0.38);
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulseDot 2.2s infinite;
+    }
+
+    main {
+      width: 100%;
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 28px 32px 52px;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; padding: 16px; }
+    }
+
+    .panel {
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      animation: fadeUp 260ms ease-out;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    }
+
+    .panel h2 {
+      margin: 0 0 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #a9bbd0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .device-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .dev-card {
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text);
+      transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+    }
+
+    .dev-card:hover {
+      border-color: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .dev-card.active {
+      border-color: var(--border-hi);
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.11), var(--surface-2) 70%);
+      box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.18), 0 8px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .passive-drawer {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .passive-drawer summary {
+      cursor: pointer;
+      list-style: none;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: rgba(138, 155, 178, 0.72);
+      padding: 4px 2px;
+      user-select: none;
+      transition: color 140ms ease;
+    }
+
+    .passive-drawer summary:hover { color: var(--text); }
+
+    .passive-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .dev-card.passive {
+      opacity: 0.52;
+      padding: 8px 11px;
+      background: rgba(10, 15, 22, 0.55);
+      border-color: rgba(255, 255, 255, 0.05);
+    }
+
+    .dev-card.passive .dev-name {
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 2px;
+      color: var(--muted);
+    }
+
+    .dev-card.passive .dev-meta {
+      font-size: 10.5px;
+      opacity: 0.78;
+    }
+
+    .dev-card.passive:hover,
+    .dev-card.passive.active {
+      opacity: 0.96;
+    }
+
+    .dev-name {
+      font-weight: 600;
+      font-size: 15.5px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dev-tag {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+    }
+
+    .dev-card.active .dev-tag {
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    .dev-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .profiles-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+
+    .btn {
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 34, 0.9);
+      color: var(--text);
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .btn:active { transform: translateY(0); }
+
+    .btn.active-opt {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+      color: var(--accent);
+      box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.16);
+    }
+
+    .content-stack { display: flex; flex-direction: column; gap: 18px; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 18px;
+      align-items: center;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    @media (max-width: 760px) {
+      .hero-grid { grid-template-columns: 1fr; }
+    }
+
+    .hero-eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .telemetry-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .tele-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(6, 10, 16, 0.85);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .tele-chip strong { color: var(--text); font-weight: 600; }
+
+    .ascii-stage {
+      margin: 0;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb), 0.08), rgba(4, 7, 11, 0.95));
+      border: 1px solid rgba(var(--accent-rgb), 0.22);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.18;
+      color: var(--accent);
+      text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.35);
+      white-space: pre;
+      user-select: none;
+      overflow-x: auto;
+    }
+
+    .chroma-bar {
+      height: 4px;
+      width: 100%;
+      border-radius: 999px;
+      margin: 14px 0 18px;
+      background: linear-gradient(90deg, #00ff66, #38bdf8, #a855f7, #ff2a5f, #00ff66);
+      background-size: 240% 240%;
+      animation: chromaFlow 6s ease infinite;
+      opacity: 0.85;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 20px;
+    }
+
+    .control-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 160ms ease;
+    }
+
+    .control-box:hover { border-color: rgba(255, 255, 255, 0.16); }
+
+    .control-box h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .val-badge {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      color: var(--accent);
+      background: var(--accent-dim);
+      padding: 3px 10px;
+      border-radius: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .seg-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+
+    .swatch:hover { transform: scale(1.12); box-shadow: 0 0 12px rgba(255, 255, 255, 0.35); }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .toggle-row:last-child { border-bottom: none; }
+
+    .ascii-meter {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      letter-spacing: 0.06em;
+      background: #060a10;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .packet-log {
+      font-family: var(--mono);
+      font-size: 11px;
+      max-height: 230px;
+      overflow: auto;
+      background: #05080d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .pkt-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      color: var(--muted);
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .pkt-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .pkt-label { color: var(--cyan); font-weight: 600; }
+    .pkt-us { color: var(--muted); text-align: right; }
+    .pkt-ok { color: var(--accent); text-align: right; font-weight: 600; }
+
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 50;
+      background: rgba(9, 22, 16, 0.96);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: 180ms ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      background: rgba(5, 8, 12, 0.8);
+      padding: 14px 26px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    footer strong { color: var(--text); }
+    .empty-state { padding: 36px 20px; text-align: center; color: var(--muted); line-height: 1.6; }
+
+    .catalog-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #060a10;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    .catalog-input:focus { border-color: var(--border-hi); }
+
+    .catalog-list { max-height: 210px; overflow: auto; display: flex; flex-direction: column; gap: 5px; }
+
+    .cat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(7, 12, 19, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .cat-row code { font-family: var(--mono); color: var(--cyan); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <pre class="ascii-logo" aria-label="FANG">███████╗ █████╗ ███╗   ██╗ ██████╗ 
+██╔════╝██╔══██╗████╗  ██║██╔════╝ 
+█████╗  ███████║██╔██╗ ██║██║  ███╗
+██╔══╝  ██╔══██║██║╚██╗██║██║   ██║
+██║     ██║  ██║██║ ╚████║╚██████╔╝
+╚═╝     ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ </pre>
+      <div class="brand-meta">
+        <div class="brand-title">
+          Gear Deck 2.0
+        </div>
+        <div class="brand-sub">Universal peripheral control — mice, keyboards, mics, headsets, cameras &amp; more</div>
+      </div>
+    </div>
+    <div class="pill-row">
+      <span id="health-pill" class="pill ok"><span class="live-dot"></span><span>Connecting…</span></span>
+      <span id="transport-pill" class="pill cyan">HID</span>
+      <span id="catalog-pill" class="pill">Catalog</span>
+      <button class="btn" onclick="refreshAll()">↻ Refresh</button>
+    </div>
+  </header>
+
+  <main>
+    <aside style="display:flex;flex-direction:column;gap:18px;">
+      <section class="panel">
+        <h2>Connected Gear <span id="dev-count">0</span></h2>
+        <div id="device-list" class="device-list"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Gear Directory</h2>
+        <input id="catalog-search" class="catalog-input" style="font-size:14px;padding:11px 14px;" placeholder="Search 200+ mice, keyboards, mics, headsets, cameras…" oninput="loadCatalog(this.value)" />
+        <div id="catalog-list" class="catalog-list"></div>
+      </section>
+    </aside>
+
+    <section class="content-stack">
+      <div id="device-detail" class="panel">
+        <div class="empty-state">Looking for your Razer devices…</div>
+      </div>
+
+      <div class="panel">
+        <h2>Recent changes <span id="pkt-count">0</span></h2>
+        <div id="packet-log" class="packet-log"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div><strong>Fang</strong> · Open Source · MIT / Apache-2.0</div>
+  </footer>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let devices = [];
+    let selectedId = null;
+
+    function notify(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: res.statusText }));
+        throw new Error(err.message || res.statusText);
+      }
+      return res.json();
+    }
+
+    function asciiBar(pct, width = 16) {
+      const clamped = Math.max(0, Math.min(100, pct));
+      const filled = Math.round((clamped / 100) * width);
+      return `[${'█'.repeat(filled)}${'░'.repeat(width - filled)}] ${clamped}%`;
+    }
+
+    function asciiHardware(d) {
+      const cat = (d.spec.category || '').toLowerCase();
+      if (cat === 'mouse') {
+        const dpi = d.dpi ? String(d.dpi.x).padStart(5, ' ') : '  ---';
+        const hz = d.polling_rate ? d.polling_rate.replace('Hz', 'Hz').padStart(6, ' ') : '   ---';
+        return [
+          '      .-------.',
+          '    .\'   | |   \'.',
+          '   /     |█|     \\',
+          '  |------+ +------|',
+          `  |  DPI:${dpi}    |`,
+          `  |  BUS:${hz}   |`,
+          '  |   ( RAZER )   |',
+          '   \\             /',
+          '    \'._________.\'',
+        ].join('\n');
+      }
+      if (cat === 'keyboard' || cat === 'keypad') {
+        const hz = d.polling_rate ? d.polling_rate.replace('Hz', 'Hz').padStart(6, ' ') : '   ---';
+        const br = d.brightness != null ? `${Math.round(d.brightness * 100 / 255)}%`.padStart(4, ' ') : ' ---';
+        return [
+          '+-----------------------------------+',
+          '| [ESC] [F1][F2][F3][F4] [F5][F6]   |',
+          '| [Q][W][E][R][T][Y][U][I][O][P]    |',
+          '|  [A][S][D][F][G][H][J][K][L][ENT] |',
+          '|  [Z][X][C][V][B][N][M][,][.][SHF] |',
+          '| [CTRL][ALT][   SPACE   ][ALT][FN] |',
+          `+===[ BUS:${hz} | RGB:${br} ]=======+`,
+        ].join('\n');
+      }
+      if (cat === 'microphone') {
+        return [
+          '       .-------.       ',
+          '      / ░░░░░░░ \\      ',
+          '     | ░░░░░░░░░ |     ',
+          '     |  ( MIC )  |     ',
+          '      \\ ░░░░░░░ /      ',
+          '       \'---+---\'       ',
+          '           |           ',
+          '      [=========]      ',
+        ].join('\n');
+      }
+      if (cat === 'camera') {
+        return [
+          '  +-----------------+  ',
+          '  |   .---------.   |  ',
+          '  |  /   .---.   \\  |  ',
+          '  | |   (  ●  )   | |  ',
+          '  |  \\   \'---\'   /  |  ',
+          '  |   \'---------\'   |  ',
+          '  +-------+---------+  ',
+          '       [=====]         ',
+        ].join('\n');
+      }
+      if (cat === 'headset' || cat === 'audio') {
+        return [
+          '      .---------.      ',
+          '    .\'           \'.    ',
+          '   /               \\   ',
+          '  [█]             [█]  ',
+          '  [█]   AUDIO     [█]  ',
+          '   \\               /   ',
+          '    \'--._          ',
+          '         \'--o MIC  ',
+        ].join('\n');
+      }
+      if (cat === 'stream_controller') {
+        return [
+          '+---------------------+',
+          '| [██] [██] [██] [██] |',
+          '| [██] [██] [██] [██] |',
+          '| [██] [██] [██] [██] |',
+          '+---[ STREAM DECK ]---+',
+        ].join('\n');
+      }
+      if (cat === 'gamepad') {
+        return [
+          '    .---.     .---.    ',
+          '   /  +  \\___/  Y  \\   ',
+          '  |  + +  [=] X   B |  ',
+          '   \\  +  /   \\  A  /   ',
+          '    \'---\'     \'---\'    ',
+        ].join('\n');
+      }
+      return [
+        '+---------------------------+',
+        '|  :: UNIVERSAL USB HID ::  |',
+        '|  [=====================]  |',
+        '|   CONNECTED PERIPHERAL    |',
+        '+---------------------------+',
+      ].join('\n');
+    }
+
+    function hasControls(d) {
+      const c = d.spec?.capabilities;
+      if (!c) return false;
+      return Boolean(
+        (c.dpi && d.dpi) ||
+        (c.polling && c.polling !== 'none') ||
+        (c.lighting && c.lighting !== 'none') ||
+        c.scroll_wheel ||
+        (c.battery && d.battery)
+      );
+    }
+
+    async function refreshAll() {
+      try {
+        const [health, devs] = await Promise.all([
+          api('/api/v1/health'),
+          api('/api/v1/devices'),
+        ]);
+        document.getElementById('health-pill').innerHTML = `<span class="live-dot"></span><span>Live · v${health.version}</span>`;
+        document.getElementById('transport-pill').textContent =
+          health.transport === 'virtual' ? 'Demo Desk' : 'Direct USB';
+        document.getElementById('catalog-pill').textContent = `${health.catalog_devices} models`;
+        devices = [...devs].sort((a, b) => Number(hasControls(b)) - Number(hasControls(a)));
+        if (!selectedId && devices.length) selectedId = devices[0].id;
+        if (selectedId && !devices.some(d => d.id === selectedId)) {
+          selectedId = devices[0]?.id ?? null;
+        }
+        renderDeviceList();
+        renderDetail();
+        await loadPackets();
+      } catch (e) {
+        document.getElementById('health-pill').textContent = 'Disconnected';
+        notify(`Error: ${e.message}`);
+      }
+    }
+
+    function renderDeviceCard(d, isPassive) {
+      const bat = d.battery ? ` · ${d.battery.percent}%${d.battery.charging ? '⚡' : ''}` : '';
+      const hz = d.polling_rate ? ` · ${d.polling_rate.replace('Hz', '')}Hz` : '';
+      const vidHex = d.vid.toString(16).padStart(4,'0').toUpperCase();
+      const pidHex = d.pid.toString(16).padStart(4,'0').toUpperCase();
+      return `
+        <button class="dev-card ${isPassive ? 'passive' : ''} ${d.id === selectedId ? 'active' : ''}" onclick="selectDevice('${d.id}')">
+          <div class="dev-name">
+            <span>${d.spec.name}</span>
+            <span class="dev-tag">${d.spec.vendor || 'USB'}</span>
+          </div>
+          <div class="dev-meta">
+            <span>${d.spec.category.replace('_', ' ')}</span>
+            <span>· ${vidHex}:${pidHex}${hz}${bat}</span>
+          </div>
+        </button>`;
+    }
+
+    function renderDeviceList() {
+      const list = document.getElementById('device-list');
+      const primary = devices.filter(hasControls);
+      const passive = devices.filter(d => !hasControls(d));
+      document.getElementById('dev-count').textContent = String(primary.length || devices.length);
+      if (!devices.length) {
+        list.innerHTML = `<div class="empty-state">No USB peripherals found.<br/><br/>Plug one in, or start Fang with <code>--virtual</code> to try the controls.</div>`;
+        return;
+      }
+      const passiveOpen = passive.some(d => d.id === selectedId) ? 'open' : '';
+      let html = primary.map(d => renderDeviceCard(d, false)).join('');
+      if (passive.length) {
+        html += `
+          <details class="passive-drawer" ${passiveOpen}>
+            <summary>▸ Other detected USB gear (${passive.length})</summary>
+            <div class="passive-list">
+              ${passive.map(d => renderDeviceCard(d, true)).join('')}
+            </div>
+          </details>`;
+      }
+      list.innerHTML = html;
+    }
+
+    function renderProfiles(profiles) {
+      const el = document.getElementById('profiles-list');
+      el.innerHTML = profiles.map(p => `
+        <button class="btn" style="text-align:left" onclick="applyProfile('${p.name}')">
+          <div>${p.name}</div>
+          <div style="font-size:11px;font-weight:400;color:var(--muted);margin-top:2px;">${p.description}</div>
+        </button>
+      `).join('');
+    }
+
+    function selectDevice(id) {
+      selectedId = id;
+      renderDeviceList();
+      renderDetail();
+    }
+
+    function renderDetail() {
+      const host = document.getElementById('device-detail');
+      const d = devices.find(x => x.id === selectedId);
+      if (!d) {
+        host.innerHTML = `<div class="empty-state">Pick a device on the left to change speed, lighting, battery, or the scroll wheel.</div>`;
+        return;
+      }
+      const cap = d.spec.capabilities;
+      const fw = d.firmware ? `v${d.firmware.major}.${String(d.firmware.minor).padStart(2,'0')}` : 'n/a';
+      const pidHex = d.pid.toString(16).padStart(4,'0').toUpperCase();
+      const txHex = d.spec.tx_ids.default.toString(16).padStart(2,'0').toUpperCase();
+      const repHex = d.spec.report_id.toString(16).padStart(2,'0').toUpperCase();
+
+      let cards = '';
+
+      if (cap.dpi && d.dpi) {
+        cards += `
+          <div class="control-box">
+            <h3>Pointer speed <span class="val-badge" id="dpi-val">${d.dpi.x} DPI</span></h3>
+            <input type="range" min="100" max="${cap.max_dpi || 30000}" step="50" value="${d.dpi.x}"
+              oninput="document.getElementById('dpi-val').textContent=this.value+' DPI'"
+              onchange="setDpi('${d.id}', Number(this.value))" />
+            <div class="seg-row">
+              ${[400, 800, 1200, 1600, 3200, 6400].filter(v => v <= (cap.max_dpi || 30000)).map(v =>
+                `<button class="btn ${d.dpi.x === v ? 'active-opt' : ''}" onclick="setDpi('${d.id}', ${v})">${v}</button>`
+              ).join('')}
+            </div>
+          </div>`;
+      }
+
+      if (cap.polling && cap.polling !== 'none') {
+        const rates = cap.polling === 'classic'
+          ? [125, 500, 1000]
+          : [125, 250, 500, 1000, 2000, 4000, 8000];
+        const curHz = d.polling_rate ? Number(d.polling_rate.replace('Hz', '')) : 1000;
+        cards += `
+          <div class="control-box">
+            <h3>Response speed <span class="val-badge">${curHz} Hz</span></h3>
+            <div class="seg-row">
+              ${rates.map(r => `<button class="btn ${curHz === r ? 'active-opt' : ''}" onclick="setPoll('${d.id}', ${r})">${r >= 1000 ? (r/1000)+'K' : r}Hz</button>`).join('')}
+            </div>
+            <div style="font-size:12px;color:var(--muted);">Higher feels snappier. 1000 Hz is a good everyday setting.</div>
+          </div>`;
+      }
+
+      if (cap.lighting && cap.lighting !== 'none') {
+        const br = d.brightness ?? 180;
+        const brPct = Math.round(br * 100 / 255);
+        const swatches = ['#00FF66', '#38BDF8', '#A855F7', '#FF2A5F', '#FF7A00', '#FFFFFF'];
+        cards += `
+          <div class="control-box">
+            <h3>Lighting <span class="val-badge" id="br-val">${brPct}%</span></h3>
+            <input type="range" min="0" max="255" value="${br}"
+              oninput="document.getElementById('br-val').textContent=Math.round(this.value*100/255)+'%'"
+              onchange="setBrightness('${d.id}', Number(this.value))" />
+            <div class="seg-row">
+              <button class="btn" onclick="setEffect('${d.id}', {kind:'off'})">Off</button>
+              <button class="btn" onclick="setEffect('${d.id}', {kind:'spectrum'})">Spectrum</button>
+              <button class="btn" onclick="setEffect('${d.id}', {kind:'wave',direction:'right',speed:40})">Wave</button>
+              <button class="btn" onclick="setEffect('${d.id}', {kind:'breathing_random'})">Breathe</button>
+              <button class="btn" onclick="setEffect('${d.id}', {kind:'starlight_random',speed:2})">Starlight</button>
+            </div>
+            <div class="swatches">
+              ${swatches.map(hex => `<button class="swatch" style="background:${hex}" title="${hex}" onclick="setStaticHex('${d.id}','${hex}')"></button>`).join('')}
+              <input type="color" value="#00ff66" onchange="setStaticHex('${d.id}', this.value)" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" />
+            </div>
+            <select class="catalog-input" style="margin-bottom:0;" onchange="applyColorPreset('${d.id}', this.value); this.selectedIndex=0;">
+              <option value="">✨ Choose a lighting preset…</option>
+              <optgroup label="Solid Colors">
+                <option value="hex:#00FF66">Neon Emerald</option>
+                <option value="hex:#38BDF8">Cyber Cyan</option>
+                <option value="hex:#00E5FF">Electric Aqua</option>
+                <option value="hex:#A855F7">Ultraviolet</option>
+                <option value="hex:#EC4899">Synthwave Pink</option>
+                <option value="hex:#FF2A5F">Crimson Pulse</option>
+                <option value="hex:#FF4500">Solar Flare</option>
+                <option value="hex:#FF7A00">Sunset Amber</option>
+                <option value="hex:#FACC15">Laser Gold</option>
+                <option value="hex:#84CC16">Toxic Lime</option>
+                <option value="hex:#E0F2FE">Glacier Ice</option>
+                <option value="hex:#3B82F6">Cobalt Blue</option>
+                <option value="hex:#6366F1">Midnight Indigo</option>
+                <option value="hex:#F472B6">Sakura Blossom</option>
+                <option value="hex:#FFFFFF">Pure White</option>
+                <option value="hex:#FFE4B5">Warm Tungsten</option>
+              </optgroup>
+              <optgroup label="Animated Effects">
+                <option value="fx:wave_right">Rainbow Wave (Right)</option>
+                <option value="fx:wave_left">Rainbow Wave (Left)</option>
+                <option value="fx:spectrum">Smooth Spectrum Cycle</option>
+                <option value="fx:breathe_random">Random Breathing</option>
+                <option value="fx:breathe_cyber">Cyberpunk Breathe (Cyan &amp; Magenta)</option>
+                <option value="fx:breathe_fire">Ember Breathe (Red &amp; Gold)</option>
+                <option value="fx:starlight_random">Starlight Twinkle (Random)</option>
+                <option value="fx:starlight_ice">Starlight Twinkle (Glacier)</option>
+                <option value="fx:reactive_green">Reactive Key Flash (Neon Green)</option>
+                <option value="fx:reactive_cyan">Reactive Key Flash (Cyber Cyan)</option>
+                <option value="fx:off">Lights Off (Stealth)</option>
+              </optgroup>
+            </select>
+          </div>`;
+      }
+
+      if (cap.scroll_wheel) {
+        cards += `
+          <div class="control-box">
+            <h3>Scroll wheel <span class="val-badge">${d.scroll_mode === 'free_spin' ? 'Free spin' : 'Clicky'}</span></h3>
+            <div class="seg-row">
+              <button class="btn ${d.scroll_mode === 'tactile' ? 'active-opt' : ''}" onclick="setScroll('${d.id}', {mode:'tactile'})">Clicky</button>
+              <button class="btn ${d.scroll_mode === 'free_spin' ? 'active-opt' : ''}" onclick="setScroll('${d.id}', {mode:'free_spin'})">Free spin</button>
+            </div>
+            <div class="toggle-row">
+              <span>Switch modes automatically</span>
+              <button class="btn ${d.smart_reel ? 'active-opt' : ''}" onclick="setScroll('${d.id}', {smart_reel: ${!d.smart_reel}})">${d.smart_reel ? 'Enabled' : 'Disabled'}</button>
+            </div>
+            <div class="toggle-row">
+              <span>Scroll Acceleration</span>
+              <button class="btn ${d.scroll_acceleration ? 'active-opt' : ''}" onclick="setScroll('${d.id}', {acceleration: ${!d.scroll_acceleration}})">${d.scroll_acceleration ? 'Enabled' : 'Disabled'}</button>
+            </div>
+          </div>`;
+      }
+
+      if (cap.battery && d.battery) {
+        const idle = d.idle_seconds ?? 300;
+        cards += `
+          <div class="control-box">
+            <h3>Battery <span class="val-badge">${d.battery.percent}% ${d.battery.charging ? '· charging' : ''}</span></h3>
+            <div class="ascii-meter">${asciiBar(d.battery.percent)}</div>
+            <div style="font-size:12.5px;color:var(--muted);">Sleep after <strong id="idle-val" style="color:var(--text)">${idle}s</strong> of sitting still</div>
+            <input type="range" min="60" max="900" step="30" value="${idle}"
+              oninput="document.getElementById('idle-val').textContent=this.value+'s'"
+              onchange="setPower('${d.id}', {idle_seconds: Number(this.value)})" />
+          </div>`;
+      }
+
+      const vidHex = d.vid.toString(16).padStart(4,'0').toUpperCase();
+      if (!cards) {
+        cards = `
+          <div class="control-box">
+            <h3>Peripheral Overview <span class="val-badge">${d.spec.vendor || 'USB HID'}</span></h3>
+            <div class="toggle-row"><span>Category</span><strong>${d.spec.category.replace('_', ' ')}</strong></div>
+            <div class="toggle-row"><span>USB Identifier</span><code>${vidHex}:${pidHex}</code></div>
+            <div class="toggle-row"><span>Protocol Driver</span><strong>${d.spec.protocol || 'generic_hid'}</strong></div>
+            <div class="toggle-row"><span>Connection</span><strong>${d.spec.wireless ? 'Wireless / Receiver' : 'Wired USB'}</strong></div>
+            ${d.spec.notes ? `<div style="font-size:13px;color:var(--muted);margin-top:4px;">${d.spec.notes}</div>` : ''}
+          </div>`;
+      }
+
+      host.innerHTML = `
+        <div class="hero-grid">
+          <div>
+            <div class="hero-eyebrow">${(d.spec.vendor || 'USB').toUpperCase()} · ${d.spec.category.replace('_', ' ').toUpperCase()} · ${d.is_virtual ? 'DEMO' : 'CONNECTED'}</div>
+            <h1 class="hero-title">${d.spec.name}</h1>
+            <div class="telemetry-strip">
+              <span class="tele-chip">ID <strong>${vidHex}:${pidHex}</strong></span>
+              ${d.firmware ? `<span class="tele-chip">Firmware <strong>${fw}</strong></span>` : ''}
+              ${d.spec.protocol === 'razer90_byte' ? `<button class="btn" style="padding:5px 12px;font-size:12px;" onclick="setMode('${d.id}', 'normal')">Reset if it feels stuck</button>` : ''}
+            </div>
+          </div>
+          <pre class="ascii-stage">${asciiHardware(d)}</pre>
+        </div>
+        <div class="chroma-bar"></div>
+        <div class="controls-grid">${cards}</div>
+      `;
+    }
+
+    function updateDevice(updated) {
+      devices = devices.map(d => d.id === updated.id ? updated : d);
+      renderDeviceList();
+      renderDetail();
+      loadPackets();
+    }
+
+    async function setDpi(id, val) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/dpi`, { method:'POST', body: JSON.stringify({ x: val, y: val }) })); notify(`DPI set to ${val}`); }
+      catch (e) { notify(e.message); }
+    }
+    async function setPoll(id, hz) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/polling`, { method:'POST', body: JSON.stringify({ hz }) })); notify(`Polling rate set to ${hz} Hz`); }
+      catch (e) { notify(e.message); }
+    }
+    async function setBrightness(id, brightness) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/brightness`, { method:'POST', body: JSON.stringify({ brightness }) })); notify(`Brightness updated`); }
+      catch (e) { notify(e.message); }
+    }
+    async function setEffect(id, effect) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/lighting`, { method:'POST', body: JSON.stringify({ effect }) })); notify(`Lighting effect applied`); }
+      catch (e) { notify(e.message); }
+    }
+    function setStaticHex(id, hex) {
+      const h = hex.replace('#','');
+      const color = { r: parseInt(h.slice(0,2),16), g: parseInt(h.slice(2,4),16), b: parseInt(h.slice(4,6),16) };
+      setEffect(id, { kind:'static', color });
+    }
+    function applyColorPreset(id, val) {
+      if (!val) return;
+      if (val.startsWith('hex:')) {
+        setStaticHex(id, val.slice(4));
+        return;
+      }
+      const fx = {
+        'fx:wave_right': { kind:'wave', direction:'right', speed:40 },
+        'fx:wave_left': { kind:'wave', direction:'left', speed:40 },
+        'fx:spectrum': { kind:'spectrum' },
+        'fx:breathe_random': { kind:'breathing_random' },
+        'fx:breathe_cyber': { kind:'breathing_dual', primary:{r:56,g:189,b:248}, secondary:{r:236,g:72,b:153} },
+        'fx:breathe_fire': { kind:'breathing_dual', primary:{r:255,g:42,b:95}, secondary:{r:250,g:204,b:21} },
+        'fx:starlight_random': { kind:'starlight_random', speed:2 },
+        'fx:starlight_ice': { kind:'starlight_single', color:{r:224,g:242,b:254}, speed:2 },
+        'fx:reactive_green': { kind:'reactive', color:{r:0,g:255,b:102}, speed:2 },
+        'fx:reactive_cyan': { kind:'reactive', color:{r:56,g:189,b:248}, speed:2 },
+        'fx:off': { kind:'off' },
+      }[val];
+      if (fx) setEffect(id, fx);
+    }
+    async function setScroll(id, body) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/scroll`, { method:'POST', body: JSON.stringify(body) })); notify(`Scroll settings updated`); }
+      catch (e) { notify(e.message); }
+    }
+    async function setPower(id, body) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/power`, { method:'POST', body: JSON.stringify(body) })); notify(`Power settings updated`); }
+      catch (e) { notify(e.message); }
+    }
+    async function setMode(id, mode) {
+      try { updateDevice(await api(`/api/v1/devices/${id}/mode`, { method:'POST', body: JSON.stringify({ mode }) })); notify(`Device mode set to ${mode}`); }
+      catch (e) { notify(e.message); }
+    }
+    async function applyProfile(name) {
+      try {
+        await api(`/api/v1/profiles/${name}/apply`, { method:'POST' });
+        await refreshAll();
+        notify(`Applied profile "${name}"`);
+      } catch (e) { notify(e.message); }
+    }
+    async function loadPackets() {
+      const pkts = await api('/api/v1/packets');
+      document.getElementById('pkt-count').textContent = String(pkts.length);
+      document.getElementById('packet-log').innerHTML = pkts.map(p => `
+        <div class="pkt-row">
+          <span class="pkt-label">${p.label}</span>
+          <span class="pkt-ok">${p.status_byte === 2 ? 'Saved' : 'Try again'}</span>
+        </div>
+      `).join('') || '<div style="color:var(--muted)">Nothing changed yet. Adjust a setting and it will show up here.</div>';
+    }
+    async function loadCatalog(q = '') {
+      const items = await api('/api/v1/catalog?q=' + encodeURIComponent(q));
+      document.getElementById('catalog-list').innerHTML = items.slice(0, 60).map(s => `
+        <div class="cat-row"><span>${s.name}</span><code>${(s.vid ?? 0x1532).toString(16).padStart(4,'0').toUpperCase()}:${s.pid.toString(16).padStart(4,'0').toUpperCase()}</code></div>
+      `).join('');
+    }
+
+    refreshAll();
+    loadCatalog('');
+  </script>
+</body>
+</html>

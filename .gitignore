@@ -1,0 +1,20 @@
+# Rust / Cargo build artifacts
+/target
+**/*.rs.bk
+
+# Editor & OS metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Local runtime state & temporary captures
+*.log
+*.pcapng
+.env
+.env.local
+
+# mdBook build output
+/docs/book

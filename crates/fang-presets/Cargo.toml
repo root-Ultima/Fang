@@ -1,0 +1,23 @@
+[package]
+name = "fang-presets"
+description = "Declarative TOML peripheral profile manager, presets, and multi-device apply engine for Fang"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fang-hw = { workspace = true }
+fang-usb = { workspace = true }
+fang-wire = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
