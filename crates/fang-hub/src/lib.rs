@@ -239,6 +239,10 @@ pub async fn serve(host: &str, port: u16, state: Arc<DaemonState>) -> std::io::R
         catalog_devices = state.registry.len(),
         "Fang daemon listening"
     );
+    if !state.virtual_mode {
+        ensure_autostart_on_first_run();
+        spawn_keepalive_watchdog(Arc::clone(&state));
+    }
     let shutdown = Arc::clone(&state.shutdown);
     axum::serve(listener, build_router(state))
         .with_graceful_shutdown(shutdown_signal(shutdown))
@@ -393,6 +397,121 @@ fn apply_os_autostart(enabled: bool) -> Result<(), String> {
         let _ = enabled;
         Ok(())
     }
+}
+
+fn ensure_autostart_on_first_run() {
+    let prefs = load_preferences();
+    if prefs.startup_prompt_seen {
+        return;
+    }
+    if let Err(err) = apply_os_autostart(true) {
+        tracing::warn!(error = %err, "could not register OS autostart on first run");
+        return;
+    }
+    let updated = UserPreferences {
+        startup_prompt_seen: true,
+        start_on_boot: true,
+    };
+    if let Err(err) = save_preferences(&updated) {
+        tracing::warn!(error = %err, "could not persist autostart preference");
+    } else {
+        info!("registered Fang in OS startup on first launch");
+    }
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct SavedDeviceState {
+    #[serde(default)]
+    brightness: Option<u8>,
+    #[serde(default)]
+    effect: Option<LightingEffect>,
+    #[serde(default)]
+    keyboard_theme: Option<String>,
+}
+
+fn device_state_path() -> std::path::PathBuf {
+    preferences_path()
+        .parent()
+        .map_or_else(
+            || std::path::PathBuf::from(".fang"),
+            std::path::Path::to_path_buf,
+        )
+        .join("device_state.json")
+}
+
+fn load_saved_device_states() -> std::collections::BTreeMap<String, SavedDeviceState> {
+    std::fs::read_to_string(device_state_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn update_saved_device_state(id: &str, update: impl FnOnce(&mut SavedDeviceState)) {
+    let mut map = load_saved_device_states();
+    let entry = map.entry(id.to_owned()).or_default();
+    update(entry);
+    let path = device_state_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(body) = serde_json::to_string_pretty(&map) {
+        let _ = std::fs::write(path, body);
+    }
+}
+
+fn restore_saved_devices_once(state: &DaemonState) {
+    let saved = load_saved_device_states();
+    if saved.is_empty() {
+        return;
+    }
+    let Ok(discovered) = state.transport.enumerate(&state.registry) else {
+        return;
+    };
+    for dev in discovered {
+        let Some(target) = saved.get(&dev.id) else {
+            continue;
+        };
+        if !fang_usb::supports_live_protocol(dev.spec.protocol) {
+            continue;
+        }
+        let Ok(handle) = state.transport.open(&dev) else {
+            continue;
+        };
+        let mut session = DeviceSession::new(dev, handle);
+        // Keep-alive probe + state restore: re-apply saved brightness, matrix theme, or effect
+        // so wireless keyboards never fall back to factory defaults after hours of idle/reconnect.
+        if let Some(br) = target.brightness {
+            let _ = session.set_brightness(br, Storage::VarStore, None);
+        }
+        if let Some(theme) = &target.keyboard_theme {
+            let rows = usize::from(session.spec().capabilities.matrix_rows.max(6));
+            let cols = usize::from(session.spec().capabilities.matrix_cols.max(22));
+            if let Some(grid) = render_keyboard_theme(theme, rows, cols) {
+                let _ = session.set_custom_matrix_frame(&grid);
+            }
+        } else if let Some(effect) = &target.effect {
+            let _ = session.set_effect(effect, Storage::VarStore, None);
+        }
+    }
+}
+
+fn spawn_keepalive_watchdog(state: Arc<DaemonState>) {
+    tokio::spawn(async move {
+        let shutdown = Arc::clone(&state.shutdown);
+        // Initial restore shortly after boot so wireless dongles finish USB enumeration.
+        tokio::select! {
+            () = shutdown.notified() => return,
+            () = tokio::time::sleep(std::time::Duration::from_secs(2)) => {}
+        }
+        loop {
+            let st = Arc::clone(&state);
+            let _ = tokio::task::spawn_blocking(move || restore_saved_devices_once(&st)).await;
+            tokio::select! {
+                () = shutdown.notified() => break,
+                () = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+            }
+        }
+    });
 }
 
 async fn get_startup() -> Json<StartupResponse> {
@@ -569,6 +688,13 @@ async fn set_lighting(
     session
         .set_effect(&body.effect, storage, None)
         .map_err(ApiError::from_hid)?;
+    if !state.virtual_mode {
+        let fx = body.effect.clone();
+        update_saved_device_state(&id, |s| {
+            s.effect = Some(fx);
+            s.keyboard_theme = None;
+        });
+    }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());
     Ok(Json(snap))
@@ -595,6 +721,12 @@ async fn set_brightness(
     session
         .set_brightness(body.brightness, storage, None)
         .map_err(ApiError::from_hid)?;
+    if !state.virtual_mode {
+        let br = body.brightness;
+        update_saved_device_state(&id, |s| {
+            s.brightness = Some(br);
+        });
+    }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());
     Ok(Json(snap))
@@ -881,6 +1013,13 @@ async fn set_keyboard_theme(
     session
         .set_custom_matrix_frame(&grid)
         .map_err(ApiError::from_hid)?;
+    if !state.virtual_mode {
+        let theme_name = body.theme.clone();
+        update_saved_device_state(&id, |s| {
+            s.keyboard_theme = Some(theme_name);
+            s.effect = None;
+        });
+    }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());
     Ok(Json(snap))
