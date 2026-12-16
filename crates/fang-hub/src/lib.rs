@@ -27,6 +27,19 @@ const MAX_GLOBAL_PACKETS: usize = 120;
 /// Default local daemon port (chosen outside common 3000/5173/8080 ranges).
 pub const DEFAULT_PORT: u16 = 41937;
 
+/// Live status of Fang's Always-On Keep-Alive & Auto-Restore Watchdog.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct WatchdogStatus {
+    /// Unix epoch timestamp of the last keep-alive heartbeat.
+    pub last_sync_epoch_secs: u64,
+    /// Cumulative number of automatic reconnect / drift restores performed this session.
+    pub restores_performed: u64,
+    /// Number of devices currently protected by saved state.
+    pub guarded_devices: usize,
+    /// Whether OS autostart is enabled.
+    pub autostart_enabled: bool,
+}
+
 /// Shared state held by the Fang local HTTP daemon.
 pub struct DaemonState {
     /// Device catalog registry.
@@ -39,6 +52,8 @@ pub struct DaemonState {
     pub virtual_mode: bool,
     /// Global bounded ring buffer of recent 90-byte HID exchanges.
     pub packets: Mutex<VecDeque<PacketTraceEntry>>,
+    /// Live keep-alive watchdog telemetry.
+    pub watchdog: Mutex<WatchdogStatus>,
     /// Signal used to gracefully shut down when a newer Fang instance takes over.
     shutdown: Arc<tokio::sync::Notify>,
 }
@@ -66,6 +81,7 @@ impl DaemonState {
             profiles,
             virtual_mode,
             packets: Mutex::new(VecDeque::with_capacity(MAX_GLOBAL_PACKETS)),
+            watchdog: Mutex::new(WatchdogStatus::default()),
             shutdown: Arc::new(tokio::sync::Notify::new()),
         }
     }
@@ -200,6 +216,10 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
             "/api/v1/devices/{id}/keyboard-theme",
             post(set_keyboard_theme),
         )
+        .route(
+            "/api/v1/devices/{id}/custom-gradient",
+            post(set_custom_gradient),
+        )
         .route("/api/v1/devices/{id}/brightness", post(set_brightness))
         .route("/api/v1/devices/{id}/scroll", post(set_scroll))
         .route("/api/v1/devices/{id}/power", post(set_power))
@@ -209,6 +229,9 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/packets", get(list_packets))
         .route("/api/v1/catalog", get(search_catalog))
         .route("/api/v1/startup", get(get_startup).post(set_startup))
+        .route("/api/v1/sync", post(force_sync_all))
+        .route("/api/v1/config/export", get(export_config))
+        .route("/api/v1/config/import", post(import_config))
         .route("/api/v1/shutdown", post(request_shutdown))
         .layer(middleware::from_fn(block_cross_site_writes))
         .layer(TraceLayer::new_for_http())
@@ -352,7 +375,7 @@ fn apply_os_autostart(enabled: bool) -> Result<(), String> {
         if enabled {
             let exe =
                 std::env::current_exe().map_err(|e| format!("failed to locate fang.exe: {e}"))?;
-            let value = format!("\"{}\" serve --no-open", exe.display());
+            let value = format!("\"{}\" serve", exe.display());
             let status = std::process::Command::new("reg")
                 .args([
                     "add", RUN_KEY, "/v", "Fang", "/t", "REG_SZ", "/d", &value, "/f",
@@ -383,7 +406,7 @@ fn apply_os_autostart(enabled: bool) -> Result<(), String> {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
             let entry = format!(
-                "[Desktop Entry]\nType=Application\nName=Fang\nExec=\"{}\" serve --no-open\nX-GNOME-Autostart-enabled=true\n",
+                "[Desktop Entry]\nType=Application\nName=Fang\nExec=\"{}\" serve\nX-GNOME-Autostart-enabled=true\n",
                 exe.display()
             );
             std::fs::write(desktop_path, entry).map_err(|e| e.to_string())?;
@@ -401,32 +424,84 @@ fn apply_os_autostart(enabled: bool) -> Result<(), String> {
 
 fn ensure_autostart_on_first_run() {
     let prefs = load_preferences();
-    if prefs.startup_prompt_seen {
-        return;
+    // Always repair/refresh the OS autostart entry when enabled (or on first launch)
+    // so moving fang.exe or upgrading from older builds stays rock-solid.
+    if !prefs.startup_prompt_seen || prefs.start_on_boot {
+        if let Err(err) = apply_os_autostart(true) {
+            tracing::warn!(error = %err, "could not register OS autostart");
+            return;
+        }
+        if !prefs.startup_prompt_seen {
+            let updated = UserPreferences {
+                startup_prompt_seen: true,
+                start_on_boot: true,
+            };
+            if let Err(err) = save_preferences(&updated) {
+                tracing::warn!(error = %err, "could not persist autostart preference");
+            } else {
+                info!("registered Fang in OS startup on first launch");
+            }
+        }
     }
-    if let Err(err) = apply_os_autostart(true) {
-        tracing::warn!(error = %err, "could not register OS autostart on first run");
-        return;
-    }
-    let updated = UserPreferences {
-        startup_prompt_seen: true,
-        start_on_boot: true,
-    };
-    if let Err(err) = save_preferences(&updated) {
-        tracing::warn!(error = %err, "could not persist autostart preference");
-    } else {
-        info!("registered Fang in OS startup on first launch");
-    }
+}
+
+/// User-defined 3-stop per-key keyboard gradient persisted across sleep/reboots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct CustomGradientConfig {
+    left: Rgb,
+    mid: Rgb,
+    right: Rgb,
+    /// `horizontal`, `vertical`, or `diagonal`.
+    #[serde(default = "default_gradient_dir")]
+    direction: String,
+}
+
+fn default_gradient_dir() -> String {
+    "horizontal".to_owned()
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 struct SavedDeviceState {
+    #[serde(default)]
+    dpi: Option<DpiValue>,
+    #[serde(default)]
+    polling_rate: Option<PollingRate>,
     #[serde(default)]
     brightness: Option<u8>,
     #[serde(default)]
     effect: Option<LightingEffect>,
     #[serde(default)]
     keyboard_theme: Option<String>,
+    #[serde(default)]
+    custom_gradient: Option<CustomGradientConfig>,
+    #[serde(default)]
+    idle_seconds: Option<u16>,
+    #[serde(default)]
+    low_battery_percent: Option<u8>,
+    #[serde(default)]
+    scroll_mode: Option<ScrollMode>,
+    #[serde(default)]
+    smart_reel: Option<bool>,
+    #[serde(default)]
+    scroll_acceleration: Option<bool>,
+}
+
+fn render_custom_gradient(cfg: &CustomGradientConfig, rows: usize, cols: usize) -> Vec<Vec<Rgb>> {
+    let rows = rows.clamp(1, 8);
+    let cols = cols.clamp(1, 24);
+    let max_r = rows.saturating_sub(1).max(1);
+    let max_c = cols.saturating_sub(1).max(1);
+    let mut grid = vec![vec![Rgb::new(0, 0, 0); cols]; rows];
+    for (r, row) in grid.iter_mut().enumerate() {
+        for (c, cell) in row.iter_mut().enumerate() {
+            *cell = match cfg.direction.as_str() {
+                "vertical" => lerp_tri(cfg.left, cfg.mid, cfg.right, r, max_r),
+                "diagonal" => lerp_tri(cfg.left, cfg.mid, cfg.right, c + r, max_c + max_r),
+                _ => lerp_tri(cfg.left, cfg.mid, cfg.right, c, max_c),
+            };
+        }
+    }
+    grid
 }
 
 fn device_state_path() -> std::path::PathBuf {
@@ -446,28 +521,135 @@ fn load_saved_device_states() -> std::collections::BTreeMap<String, SavedDeviceS
         .unwrap_or_default()
 }
 
-fn update_saved_device_state(id: &str, update: impl FnOnce(&mut SavedDeviceState)) {
-    let mut map = load_saved_device_states();
-    let entry = map.entry(id.to_owned()).or_default();
-    update(entry);
+fn save_all_device_states(map: &std::collections::BTreeMap<String, SavedDeviceState>) {
     let path = device_state_path();
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    if let Ok(body) = serde_json::to_string_pretty(&map) {
+    if let Ok(body) = serde_json::to_string_pretty(map) {
         let _ = std::fs::write(path, body);
     }
 }
 
-fn restore_saved_devices_once(state: &DaemonState) {
-    let saved = load_saved_device_states();
-    if saved.is_empty() {
-        return;
+fn update_saved_device_state(id: &str, update: impl FnOnce(&mut SavedDeviceState)) {
+    let mut map = load_saved_device_states();
+    let entry = map.entry(id.to_owned()).or_default();
+    update(entry);
+    save_all_device_states(&map);
+}
+
+fn now_epoch_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+#[allow(clippy::too_many_lines)]
+fn apply_saved_state_to_session(
+    session: &mut DeviceSession,
+    target: &SavedDeviceState,
+    force_all: bool,
+) -> bool {
+    let mut restored = false;
+
+    // 1. Recover Razer hardware if it accidentally dropped into Driver mode.
+    if session.spec().protocol == fang_hw::VendorProtocol::Razer90Byte
+        && let Ok(true) = session.ensure_normal_mode()
+    {
+        restored = true;
     }
+
+    // 2. Restore mouse DPI if missing or drifted from saved value.
+    if let Some(want_dpi) = target.dpi {
+        let drifted = force_all || session.dpi().ok() != Some(want_dpi);
+        if drifted && session.set_dpi(want_dpi, true).is_ok() {
+            restored = true;
+        }
+    }
+
+    // 3. Restore USB polling rate if drifted.
+    if let Some(want_poll) = target.polling_rate {
+        let drifted = force_all || session.polling_rate().ok() != Some(want_poll);
+        if drifted && session.set_polling_rate(want_poll).is_ok() {
+            restored = true;
+        }
+    }
+
+    // 4. Restore wireless power & scroll settings on reconnect / forced sync.
+    if force_all {
+        if let Some(secs) = target.idle_seconds {
+            let _ = session.set_idle_time(secs);
+        }
+        if let Some(pct) = target.low_battery_percent {
+            let _ = session.set_low_battery_percent(pct);
+        }
+        if let Some(mode) = target.scroll_mode {
+            let _ = session.set_scroll_mode(mode);
+        }
+        if let Some(sr) = target.smart_reel {
+            let _ = session.set_smart_reel(sr);
+        }
+        if let Some(acc) = target.scroll_acceleration {
+            let _ = session.set_scroll_acceleration(acc);
+        }
+    }
+
+    // 5. Restore brightness if drifted.
+    let mut lighting_drifted = force_all;
+    if let Some(want_br) = target.brightness {
+        let cur_br = session.brightness(None).ok();
+        if force_all || cur_br != Some(want_br) {
+            if session
+                .set_brightness(want_br, Storage::VarStore, None)
+                .is_ok()
+            {
+                restored = true;
+            }
+            lighting_drifted = true;
+        }
+    }
+
+    // 6. Restore custom 3-color gradient, 6x22 matrix theme, or hardware effect.
+    if lighting_drifted {
+        if let Some(grad) = &target.custom_gradient {
+            let rows = usize::from(session.spec().capabilities.matrix_rows.max(6));
+            let cols = usize::from(session.spec().capabilities.matrix_cols.max(22));
+            let grid = render_custom_gradient(grad, rows, cols);
+            if session.set_custom_matrix_frame(&grid).is_ok() {
+                restored = true;
+            }
+        } else if let Some(theme) = &target.keyboard_theme {
+            let rows = usize::from(session.spec().capabilities.matrix_rows.max(6));
+            let cols = usize::from(session.spec().capabilities.matrix_cols.max(22));
+            if let Some(grid) = render_keyboard_theme(theme, rows, cols)
+                && session.set_custom_matrix_frame(&grid).is_ok()
+            {
+                restored = true;
+            }
+        } else if let Some(effect) = &target.effect
+            && session.set_effect(effect, Storage::VarStore, None).is_ok()
+        {
+            restored = true;
+        }
+    }
+    restored
+}
+
+fn restore_saved_devices_once(
+    state: &DaemonState,
+    seen_paths: &mut std::collections::HashSet<String>,
+    force_all: bool,
+) -> u64 {
+    let saved = load_saved_device_states();
+    let prefs = load_preferences();
+    let mut restored_count = 0u64;
     let Ok(discovered) = state.transport.enumerate(&state.registry) else {
-        return;
+        return 0;
     };
+    let mut current_paths = std::collections::HashSet::with_capacity(discovered.len());
     for dev in discovered {
+        current_paths.insert(dev.path.clone());
+        let newly_connected = !seen_paths.contains(&dev.path);
         let Some(target) = saved.get(&dev.id) else {
             continue;
         };
@@ -478,40 +660,96 @@ fn restore_saved_devices_once(state: &DaemonState) {
             continue;
         };
         let mut session = DeviceSession::new(dev, handle);
-        // Keep-alive probe + state restore: re-apply saved brightness, matrix theme, or effect
-        // so wireless keyboards never fall back to factory defaults after hours of idle/reconnect.
-        if let Some(br) = target.brightness {
-            let _ = session.set_brightness(br, Storage::VarStore, None);
-        }
-        if let Some(theme) = &target.keyboard_theme {
-            let rows = usize::from(session.spec().capabilities.matrix_rows.max(6));
-            let cols = usize::from(session.spec().capabilities.matrix_cols.max(22));
-            if let Some(grid) = render_keyboard_theme(theme, rows, cols) {
-                let _ = session.set_custom_matrix_frame(&grid);
-            }
-        } else if let Some(effect) = &target.effect {
-            let _ = session.set_effect(effect, Storage::VarStore, None);
+        if apply_saved_state_to_session(&mut session, target, force_all || newly_connected) {
+            restored_count += 1;
         }
     }
+    *seen_paths = current_paths;
+    if let Ok(mut guard) = state.watchdog.lock() {
+        guard.last_sync_epoch_secs = now_epoch_secs();
+        guard.restores_performed += restored_count;
+        guard.guarded_devices = saved.len();
+        guard.autostart_enabled = prefs.start_on_boot;
+    }
+    restored_count
 }
 
 fn spawn_keepalive_watchdog(state: Arc<DaemonState>) {
     tokio::spawn(async move {
         let shutdown = Arc::clone(&state.shutdown);
-        // Initial restore shortly after boot so wireless dongles finish USB enumeration.
+        let mut seen_paths = std::collections::HashSet::<String>::new();
+        let mut tick: u64 = 0;
+        // Initial restore 2s after boot so wireless dongles finish USB enumeration.
         tokio::select! {
             () = shutdown.notified() => return,
             () = tokio::time::sleep(std::time::Duration::from_secs(2)) => {}
         }
         loop {
             let st = Arc::clone(&state);
-            let _ = tokio::task::spawn_blocking(move || restore_saved_devices_once(&st)).await;
+            // Force a full refresh on boot (tick 0) and every 10th tick (5 minutes)
+            // so volatile custom 6x22 keyboard matrix frames stay locked forever.
+            let force_all = tick.is_multiple_of(10);
+            let mut local_seen = std::mem::take(&mut seen_paths);
+            if let Ok(updated_seen) = tokio::task::spawn_blocking(move || {
+                let _ = restore_saved_devices_once(&st, &mut local_seen, force_all);
+                local_seen
+            })
+            .await
+            {
+                seen_paths = updated_seen;
+            }
+            tick = tick.wrapping_add(1);
             tokio::select! {
                 () = shutdown.notified() => break,
-                () = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+                () = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}
             }
         }
     });
+}
+
+async fn force_sync_all(State(state): State<Arc<DaemonState>>) -> Json<serde_json::Value> {
+    let st = Arc::clone(&state);
+    let restored = tokio::task::spawn_blocking(move || {
+        let mut seen = std::collections::HashSet::new();
+        restore_saved_devices_once(&st, &mut seen, true)
+    })
+    .await
+    .unwrap_or(0);
+    Json(serde_json::json!({ "status": "synced", "restored_devices": restored }))
+}
+
+async fn export_config() -> Json<serde_json::Value> {
+    let states = load_saved_device_states();
+    let prefs = load_preferences();
+    Json(serde_json::json!({
+        "fang_version": env!("CARGO_PKG_VERSION"),
+        "preferences": prefs,
+        "devices": states,
+    }))
+}
+
+#[derive(Deserialize)]
+struct ImportConfigRequest {
+    devices: std::collections::BTreeMap<String, SavedDeviceState>,
+}
+
+async fn import_config(
+    State(state): State<Arc<DaemonState>>,
+    Json(body): Json<ImportConfigRequest>,
+) -> Json<serde_json::Value> {
+    save_all_device_states(&body.devices);
+    let st = Arc::clone(&state);
+    let restored = tokio::task::spawn_blocking(move || {
+        let mut seen = std::collections::HashSet::new();
+        restore_saved_devices_once(&st, &mut seen, true)
+    })
+    .await
+    .unwrap_or(0);
+    Json(serde_json::json!({
+        "status": "imported",
+        "saved_devices": body.devices.len(),
+        "restored_devices": restored,
+    }))
 }
 
 async fn get_startup() -> Json<StartupResponse> {
@@ -568,9 +806,11 @@ struct HealthResponse {
     version: &'static str,
     transport: &'static str,
     catalog_devices: usize,
+    watchdog: WatchdogStatus,
 }
 
 async fn health(State(state): State<Arc<DaemonState>>) -> Json<HealthResponse> {
+    let watchdog = state.watchdog.lock().map(|g| g.clone()).unwrap_or_default();
     Json(HealthResponse {
         status: "ok",
         name: "Fang",
@@ -581,6 +821,7 @@ async fn health(State(state): State<Arc<DaemonState>>) -> Json<HealthResponse> {
             "hidapi"
         },
         catalog_devices: state.registry.len(),
+        watchdog,
     })
 }
 
@@ -630,6 +871,9 @@ async fn set_dpi(
     session
         .set_dpi(dpi, body.persist)
         .map_err(ApiError::from_hid)?;
+    if !state.virtual_mode {
+        update_saved_device_state(&id, |s| s.dpi = Some(dpi));
+    }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());
     Ok(Json(snap))
@@ -662,6 +906,9 @@ async fn set_polling(
     let rate = PollingRate::from_hz(body.hz).map_err(|e| ApiError::bad_request(e.to_string()))?;
     let mut session = state.open_session(&id)?;
     session.set_polling_rate(rate).map_err(ApiError::from_hid)?;
+    if !state.virtual_mode {
+        update_saved_device_state(&id, |s| s.polling_rate = Some(rate));
+    }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());
     Ok(Json(snap))
@@ -693,6 +940,7 @@ async fn set_lighting(
         update_saved_device_state(&id, |s| {
             s.effect = Some(fx);
             s.keyboard_theme = None;
+            s.custom_gradient = None;
         });
     }
     let snap = session.read_snapshot();
@@ -1017,6 +1265,32 @@ async fn set_keyboard_theme(
         let theme_name = body.theme.clone();
         update_saved_device_state(&id, |s| {
             s.keyboard_theme = Some(theme_name);
+            s.custom_gradient = None;
+            s.effect = None;
+        });
+    }
+    let snap = session.read_snapshot();
+    state.record_packets(session.packet_trace());
+    Ok(Json(snap))
+}
+
+async fn set_custom_gradient(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+    Json(body): Json<CustomGradientConfig>,
+) -> Result<Json<DeviceSnapshot>, ApiError> {
+    let mut session = state.open_session(&id)?;
+    let rows = usize::from(session.spec().capabilities.matrix_rows.max(6));
+    let cols = usize::from(session.spec().capabilities.matrix_cols.max(22));
+    let grid = render_custom_gradient(&body, rows, cols);
+    session
+        .set_custom_matrix_frame(&grid)
+        .map_err(ApiError::from_hid)?;
+    if !state.virtual_mode {
+        let saved_gradient = body.clone();
+        update_saved_device_state(&id, |s| {
+            s.custom_gradient = Some(saved_gradient);
+            s.keyboard_theme = None;
             s.effect = None;
         });
     }
@@ -1049,6 +1323,19 @@ async fn set_scroll(
     if let Some(smart) = body.smart_reel {
         session.set_smart_reel(smart).map_err(ApiError::from_hid)?;
     }
+    if !state.virtual_mode {
+        update_saved_device_state(&id, |s| {
+            if let Some(mode) = body.mode {
+                s.scroll_mode = Some(mode);
+            }
+            if let Some(accel) = body.acceleration {
+                s.scroll_acceleration = Some(accel);
+            }
+            if let Some(smart) = body.smart_reel {
+                s.smart_reel = Some(smart);
+            }
+        });
+    }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());
     Ok(Json(snap))
@@ -1073,6 +1360,16 @@ async fn set_power(
         session
             .set_low_battery_percent(pct)
             .map_err(ApiError::from_hid)?;
+    }
+    if !state.virtual_mode {
+        update_saved_device_state(&id, |s| {
+            if let Some(secs) = body.idle_seconds {
+                s.idle_seconds = Some(secs);
+            }
+            if let Some(pct) = body.low_battery_percent {
+                s.low_battery_percent = Some(pct);
+            }
+        });
     }
     let snap = session.read_snapshot();
     state.record_packets(session.packet_trace());

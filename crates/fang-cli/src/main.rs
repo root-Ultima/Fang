@@ -31,6 +31,14 @@ async fn main() -> Result<()> {
     init_logging(args.log_format);
 
     let mut registry = DeviceRegistry::builtin();
+    // Auto-load user TOML device overlays from the platform config directory so new
+    // USB VID:PID definitions and quirks work immediately without recompiling.
+    if let Some(default_overlay_dir) = fang_presets::ProfileStore::default_dir().parent() {
+        let devices_dir = default_overlay_dir.join("devices");
+        if devices_dir.is_dir() {
+            let _ = registry.load_overlay_dir(&devices_dir);
+        }
+    }
     if let Some(dir) = &args.devices_dir {
         let _ = registry.load_overlay_dir(dir)?;
     }

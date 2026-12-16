@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 rust-version = "1.88"
 authors = ["Fang Contributors"]
@@ -31,11 +31,11 @@ missing_panics_doc = "allow"
 
 [workspace.dependencies]
 # Internal workspace crates (strict 5-layer acyclic DAG)
-fang-wire = { version = "2.1.0", path = "crates/fang-wire" }
-fang-hw = { version = "2.1.0", path = "crates/fang-hw" }
-fang-usb = { version = "2.1.0", path = "crates/fang-usb" }
-fang-presets = { version = "2.1.0", path = "crates/fang-presets" }
-fang-hub = { version = "2.1.0", path = "crates/fang-hub" }
+fang-wire = { version = "2.2.0", path = "crates/fang-wire" }
+fang-hw = { version = "2.2.0", path = "crates/fang-hw" }
+fang-usb = { version = "2.2.0", path = "crates/fang-usb" }
+fang-presets = { version = "2.2.0", path = "crates/fang-presets" }
+fang-hub = { version = "2.2.0", path = "crates/fang-hub" }
 
 # USB HID userspace driver (pure-Rust Linux hidraw + Windows hid.dll + macOS IOHIDManager)
 hidapi = { version = "2.6", default-features = false, features = [

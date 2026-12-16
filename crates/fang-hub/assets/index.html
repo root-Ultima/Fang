@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FANG — Precision Hardware Control Panel</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='%23070b12' stroke='%2300ff66' stroke-width='3'/%3E%3Crect x='14' y='13' width='36' height='6' fill='%2300ff66'/%3E%3Cpolygon points='15,15 29,15 23,52 17,39' fill='%2300ff66'/%3E%3Cpolygon points='35,15 49,15 47,39 41,52' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <title>FANG — Gear Deck 2.2</title>
   <style>
     :root {
       --bg: #05080c;
@@ -609,15 +610,16 @@
 ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ </pre>
       <div class="brand-meta">
         <div class="brand-title">
-          Gear Deck 2.0
+          Gear Deck 2.2
         </div>
-        <div class="brand-sub">Universal peripheral control — mice, keyboards, mics, headsets, cameras &amp; more</div>
+        <div class="brand-sub">Universal peripheral control · Always-on settings guard · Zero bloat</div>
       </div>
     </div>
     <div class="pill-row">
       <span id="health-pill" class="pill ok"><span class="live-dot"></span><span>Connecting…</span></span>
-      <span id="transport-pill" class="pill cyan">HID</span>
-      <span id="catalog-pill" class="pill">Catalog</span>
+      <span id="guard-pill" class="pill ok" title="Keeps wireless devices connected and restores settings automatically">Guard: Active</span>
+      <button id="autostart-btn" class="btn" onclick="toggleAutostart()" title="Toggle automatic launch when your PC starts">Boot: On</button>
+      <button class="btn" onclick="syncAllNow()" title="Re-apply all saved settings to connected gear immediately">⚡ Sync All</button>
       <button class="btn" onclick="refreshAll()">↻ Refresh</button>
     </div>
   </header>
@@ -630,15 +632,20 @@
       </section>
 
       <section class="panel">
-        <h2>Gear Directory</h2>
-        <input id="catalog-search" class="catalog-input" style="font-size:14px;padding:11px 14px;" placeholder="Search 200+ mice, keyboards, mics, headsets, cameras…" oninput="loadCatalog(this.value)" />
+        <h2>Gear Directory <span id="catalog-pill" style="font-size:11px;color:var(--cyan);">220+</span></h2>
+        <input id="catalog-search" class="catalog-input" style="font-size:14px;padding:11px 14px;" placeholder="Search 220+ mice, keyboards, mics, headsets, cameras…" oninput="loadCatalog(this.value)" />
         <div id="catalog-list" class="catalog-list"></div>
+        <div style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+          <button class="btn" style="flex:1;font-size:12px;" onclick="exportDeskConfig()">⬇ Backup Desk</button>
+          <button class="btn" style="flex:1;font-size:12px;" onclick="document.getElementById('import-file').click()">⬆ Restore Desk</button>
+          <input id="import-file" type="file" accept=".json" style="display:none;" onchange="importDeskConfig(this)" />
+        </div>
       </section>
     </aside>
 
     <section class="content-stack">
       <div id="device-detail" class="panel">
-        <div class="empty-state">Looking for your Razer devices…</div>
+        <div class="empty-state">Scanning USB peripherals…</div>
       </div>
 
       <div class="panel">
@@ -791,13 +798,20 @@
 
     async function refreshAll() {
       try {
-        const [health, devs] = await Promise.all([
+        const [health, devs, startup] = await Promise.all([
           api('/api/v1/health'),
           api('/api/v1/devices'),
+          api('/api/v1/startup').catch(() => ({ enabled: true })),
         ]);
         document.getElementById('health-pill').innerHTML = `<span class="live-dot"></span><span>Live · v${health.version}</span>`;
-        document.getElementById('transport-pill').textContent =
-          health.transport === 'virtual' ? 'Demo Desk' : 'Direct USB';
+        const wd = health.watchdog || {};
+        document.getElementById('guard-pill').textContent = wd.guarded_devices
+          ? `Guard: ${wd.guarded_devices} locked`
+          : 'Guard: Active';
+        const autoBtn = document.getElementById('autostart-btn');
+        autoBtn.dataset.enabled = startup.enabled ? '1' : '0';
+        autoBtn.textContent = startup.enabled ? 'Boot: On' : 'Boot: Off';
+        autoBtn.className = startup.enabled ? 'btn active-opt' : 'btn';
         document.getElementById('catalog-pill').textContent = `${health.catalog_devices} models`;
         devices = [...devs].sort((a, b) => Number(hasControls(b)) - Number(hasControls(a)));
         if (!selectedId && devices.length) selectedId = devices[0].id;
@@ -1021,6 +1035,29 @@
                 <option value="hex:#FFE4B5">Warm Tungsten</option>
               </optgroup>
             </select>
+            ${hasMatrix ? `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+              <button class="btn" style="font-size:11.5px;padding:5px 9px;" onclick="setKeyboardTheme('${d.id}','cyberpunk-split')">Cyberpunk</button>
+              <button class="btn" style="font-size:11.5px;padding:5px 9px;" onclick="setKeyboardTheme('${d.id}','miami-sunset')">Miami</button>
+              <button class="btn" style="font-size:11.5px;padding:5px 9px;" onclick="setKeyboardTheme('${d.id}','aurora-borealis')">Aurora</button>
+              <button class="btn" style="font-size:11.5px;padding:5px 9px;" onclick="setKeyboardTheme('${d.id}','wasd-tactical')">WASD Pro</button>
+              <button class="btn" style="font-size:11.5px;padding:5px 9px;" onclick="setKeyboardTheme('${d.id}','matrix-rain')">Matrix</button>
+              <button class="btn" style="font-size:11.5px;padding:5px 9px;" onclick="setKeyboardTheme('${d.id}','molten-magma')">Magma</button>
+            </div>
+            <details style="margin-top:6px;border-top:1px solid var(--border);padding-top:8px;">
+              <summary style="cursor:pointer;font-size:12px;color:var(--cyan);font-weight:600;">🎨 Custom 3-Color Keyboard Gradient</summary>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <input id="cg-left" type="color" value="#ff0080" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" title="Left / Top color" />
+                <input id="cg-mid" type="color" value="#8c28ff" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" title="Center color" />
+                <input id="cg-right" type="color" value="#00ebff" style="width:32px;height:28px;border:none;background:none;cursor:pointer;" title="Right / Bottom color" />
+                <select id="cg-dir" class="catalog-input" style="width:auto;margin:0;padding:5px 8px;font-size:12px;">
+                  <option value="horizontal">Left → Right</option>
+                  <option value="vertical">Top → Bottom</option>
+                  <option value="diagonal">Diagonal</option>
+                </select>
+                <button class="btn active-opt" style="font-size:12px;padding:6px 11px;" onclick="applyCustomGradient('${d.id}')">Apply &amp; Lock</button>
+              </div>
+            </details>` : ''}
           </div>`;
       }
 
@@ -1118,8 +1155,64 @@
     async function setKeyboardTheme(id, theme) {
       try {
         updateDevice(await api(`/api/v1/devices/${id}/keyboard-theme`, { method:'POST', body: JSON.stringify({ theme }) }));
-        notify(`Applied keyboard matrix theme`);
+        notify(`Applied & locked keyboard theme`);
       } catch (e) { notify(e.message); }
+    }
+    function hexToRgb(hex) {
+      const h = hex.replace('#', '');
+      return { r: parseInt(h.slice(0,2),16), g: parseInt(h.slice(2,4),16), b: parseInt(h.slice(4,6),16) };
+    }
+    async function applyCustomGradient(id) {
+      try {
+        const body = {
+          left: hexToRgb(document.getElementById('cg-left').value),
+          mid: hexToRgb(document.getElementById('cg-mid').value),
+          right: hexToRgb(document.getElementById('cg-right').value),
+          direction: document.getElementById('cg-dir').value,
+        };
+        updateDevice(await api(`/api/v1/devices/${id}/custom-gradient`, { method:'POST', body: JSON.stringify(body) }));
+        notify('Custom 3-color gradient applied & locked');
+      } catch (e) { notify(e.message); }
+    }
+    async function toggleAutostart() {
+      const btn = document.getElementById('autostart-btn');
+      const next = btn.dataset.enabled !== '1';
+      try {
+        await api('/api/v1/startup', { method:'POST', body: JSON.stringify({ enabled: next }) });
+        btn.dataset.enabled = next ? '1' : '0';
+        btn.textContent = next ? 'Boot: On' : 'Boot: Off';
+        btn.className = next ? 'btn active-opt' : 'btn';
+        notify(next ? 'Fang will start automatically on boot' : 'Autostart disabled');
+      } catch (e) { notify(e.message); }
+    }
+    async function syncAllNow() {
+      try {
+        const r = await api('/api/v1/sync', { method:'POST' });
+        await refreshAll();
+        notify(`Synced all guarded gear (${r.restored_devices} restored)`);
+      } catch (e) { notify(e.message); }
+    }
+    async function exportDeskConfig() {
+      try {
+        const cfg = await api('/api/v1/config/export');
+        const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'fang-desk-backup.json';
+        a.click();
+        notify('Exported desk backup (fang-desk-backup.json)');
+      } catch (e) { notify(e.message); }
+    }
+    async function importDeskConfig(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const r = await api('/api/v1/config/import', { method:'POST', body: JSON.stringify({ devices: parsed.devices || {} }) });
+        await refreshAll();
+        notify(`Restored ${r.saved_devices} device configs`);
+      } catch (e) { notify('Import failed: ' + e.message); }
+      input.value = '';
     }
     function applyColorPreset(id, val) {
       if (!val) return;

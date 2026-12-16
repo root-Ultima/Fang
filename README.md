@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml"><img src="https://github.com/root-Ultima/Fang/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="https://github.com/root-Ultima/Fang/releases/tag/v2.1.0"><img src="https://img.shields.io/github/v/release/root-Ultima/Fang?sort=semver&color=00ff66&label=release" alt="Latest Release" /></a>
+  <a href="https://github.com/root-Ultima/Fang/releases/latest"><img src="https://img.shields.io/github/v/release/root-Ultima/Fang?sort=semver&color=00ff66&label=release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Rust-100%25%20Memory%20Safe-44d62c?logo=rust" alt="100% Memory-Safe Rust" />
   <img src="https://img.shields.io/badge/footprint-3.18%20MB-22e3a1" alt="3.18 MB Binary" />
   <img src="https://img.shields.io/badge/RAM-%3C10%20MB-38bdf8" alt="Under 10 MB RAM" />
@@ -84,7 +84,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ### Make Your Keyboard Stand Out (65+ Presets & Per-Key Art)
 Pick from **65+ built-in color profiles and lighting effects** without writing a single line of config:
-- **16 Per-Key Keyboard Art Themes**: *Cyberpunk Split*, *Miami Vice Sunset*, *Aurora Borealis*, *Synthwave Horizon*, *WASD Esports Tactical*, *FPS Pro Redline*, *Vaporwave Pastel*, *Molten Magma*, *Matrix Digital Rain*, *Arctic Frost*, *Bioluminescent Reef*, *Golden Hour*, *Sakura Night*, *Hacker Terminal*, *Plasma Storm*, and *Solar Eclipse*. Written straight to the keyboard's LED controller with zero ongoing CPU usage.
+- **16 Per-Key Keyboard Art Themes + Custom 3-Color Gradient Studio**: *Cyberpunk Split*, *Miami Vice Sunset*, *Aurora Borealis*, *Synthwave Horizon*, *WASD Esports Tactical*, *FPS Pro Redline*, *Vaporwave Pastel*, *Molten Magma*, *Matrix Digital Rain*, *Arctic Frost*, *Bioluminescent Reef*, *Golden Hour*, *Sakura Night*, *Hacker Terminal*, *Plasma Storm*, and *Solar Eclipse*, plus a built-in 3-color horizontal/vertical/diagonal gradient builder. Written straight to the keyboard's LED controller and kept alive automatically across sleep and reconnects.
+- **Always-On Connection & Settings Guard**: Fang automatically registers itself to start with your PC on first launch and runs an ultra-lightweight Rust watchdog that detects wireless sleep/reconnects or hardware drift and restores your DPI, polling rate, brightness, and keyboard lighting automatically.
+- **1-Click Desk Backup & Zero-Recompile Expandability**: Export or restore your entire desk setup as a single JSON file, or drop custom USB `VID:PID` definitions into `%APPDATA%\fang\devices.toml` (`~/.config/fang/devices.toml`) to support new hardware without recompiling.
 - **Reactive, Starlight, Breathing, Wave & Wheel**: 8 custom-color Reactive key-flash modes, 8 single and dual-tone Starlight galaxies, 8 Dual-Color Breathing pairs, directional Waves, Spinning Color Wheels, Spectrum Cycle, and 20 calibrated solid colors.
 
 ### Dial In Your Mouse for Competitive Play

@@ -2,7 +2,7 @@
 ; Ultra-lightweight pure-Rust Razer Synapse replacement
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "2.2.0"
 #endif
 
 #define AppName "Fang"
@@ -23,6 +23,8 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 AllowNoIcons=yes
 LicenseFile=..\LICENSE-MIT
+SetupIconFile=..\assets\fang.ico
+UninstallDisplayIcon={app}\{#AppExeName}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist

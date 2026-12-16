@@ -4,6 +4,23 @@ All notable engineering changes to **Fang** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-16
+
+### Added
+- **Native Windows Executable Icon & PE Resource Metadata (`fang-cli`, `assets/fang.ico`, `installer/fang.iss`)**: Generated a multi-resolution (`16×16`, `32×32`, `48×48`, `256×256` 32-bit PNG-in-ICO) Fang emblem icon and wired a Windows-scoped `build.rs` via `winresource` to embed the application icon, `ProductName`, `FileDescription`, `ProductVersion`, and `LegalCopyright` directly into `fang.exe` and the Inno Setup installer (`SetupIconFile`, `UninstallDisplayIcon`), paired with a matching inline SVG browser favicon.
+- **Always-On Keep-Alive, Reconnect & Drift-Recovery Watchdog (`fang-hub`)**: Upgraded the background pure-Rust Tokio watchdog to a 30-second smart supervision loop with live `WatchdogStatus` telemetry exposed on `GET /api/v1/health`:
+  - **Full Per-Device State Persistence (`device_state.json`)**: Automatically persists mouse DPI, USB polling rate, LED brightness, hardware lighting effects, 6×22 keyboard matrix themes, custom 3-color gradients, wireless idle timers, low-battery thresholds, scroll wheel mode, Smart-Reel, and scroll acceleration.
+  - **Hot-Reconnect & Drift Auto-Restore**: Tracks live HID device paths across heartbeats to immediately re-apply all saved settings the moment a wireless keyboard or mouse wakes from deep sleep or reconnects to its dongle, recovers Razer hardware from accidental `Driver` mode back to `Normal` mode, probes DPI/polling/brightness for firmware drift, and periodically refreshes volatile custom per-key matrix frames so settings never revert after hours of idle use.
+  - **On-Demand Force Sync (`POST /api/v1/sync`)**: Added a 1-click **Sync All** control in the Gear Deck header to re-apply all locked settings immediately.
+- **Automatic First-Boot OS Autostart & Self-Healing Registration (`fang-hub`)**: Automatically registers `"<exe>" serve` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (Windows) or `~/.config/autostart/fang.desktop` (Linux) on first launch, refreshes stale startup paths on upgrade, and exposes a 1-click **Boot: On/Off** header toggle.
+- **Extensible Hardware Overlays, Custom 3-Color Keyboard Gradients & Desk Backup/Restore (`fang-cli`, `fang-hub`)**:
+  - **Zero-Recompile User Device Overlays**: `fang-cli` now automatically loads user TOML hardware overlays from `%APPDATA%\fang\devices.toml` / `~/.config/fang/devices.toml` and `devices/` on startup so new USB `VID:PID` entries and quirks work immediately.
+  - **Custom 3-Color Per-Key Gradient Builder (`POST /api/v1/devices/{id}/custom-gradient`)**: Added an interactive 3-stop RGB gradient studio (`horizontal`, `vertical`, or `diagonal`) right inside the Lighting card, persisted and kept alive by the watchdog.
+  - **1-Click Desk Configuration Export/Import (`GET /api/v1/config/export`, `POST /api/v1/config/import`)**: Added JSON backup and restore buttons in the Gear Deck sidebar for portable desk setups.
+
+### Changed
+- **Gear Deck 2.2 Ergonomic Polish (`fang-hub`)**: Added live **Guard: Active / N locked** status pill, **Boot: On/Off** toggle, **Sync All** button, 1-click visual chips for featured per-key keyboard themes (*Cyberpunk*, *Miami*, *Aurora*, *WASD Pro*, *Matrix*, *Magma*), and a collapsible Custom 3-Color Gradient drawer.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added
