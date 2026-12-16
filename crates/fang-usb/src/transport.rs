@@ -10,14 +10,17 @@ use tracing::debug;
 
 use crate::error::{HidError, Result};
 
-/// A discovered Razer HID peripheral ready to open for control transactions.
+/// A discovered USB HID peripheral ready to open for control transactions.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscoveredDevice {
     /// Stable short selector ID (e.g., `viper-v3-pro-wireless` or `viper-v3-pro-wireless-2`).
     pub id: String,
-    /// Platform-specific OS HID path.
+    /// Platform-specific OS HID path of the highest-scored control collection.
     pub path: String,
-    /// USB Vendor ID (`0x1532`).
+    /// Runner-up OS HID collection paths (descending score) for automatic fallback if the primary path is OS-locked.
+    #[serde(default)]
+    pub fallback_paths: Vec<String>,
+    /// USB Vendor ID.
     pub vid: u16,
     /// USB Product ID.
     pub pid: u16,
@@ -165,6 +168,22 @@ fn score_endpoint(info: &DeviceInfo, spec: &DeviceSpec) -> i32 {
                 score -= 200;
             }
         }
+        fang_hw::VendorProtocol::CorsairCue => {
+            if up == 0xFF42 {
+                score += 450;
+            } else if up >= 0xFF00 && iface == 1 {
+                score += 380;
+            }
+        }
+        fang_hw::VendorProtocol::Wooting if matches!(up, 0x1337 | 0xFF55) => {
+            score += 450;
+        }
+        fang_hw::VendorProtocol::Elgato if up == 0x000C => {
+            score += 400;
+        }
+        fang_hw::VendorProtocol::GamepadHid if up == 0x0001 && matches!(usage, 0x0004 | 0x0005) => {
+            score += 400;
+        }
         _ => {}
     }
 
@@ -229,8 +248,9 @@ impl HidTransport for HidApiTransport {
     fn enumerate(&self, registry: &DeviceRegistry) -> Result<Vec<DiscoveredDevice>> {
         let api = HidApi::new().map_err(|e| HidError::BackendInit(e.to_string()))?;
 
-        // Group candidate HID collections by (vid, pid, serial) so multi-interface devices appear once.
-        let mut best_by_key: BTreeMap<(u16, u16, String), (i32, DiscoveredDevice)> =
+        // Group candidate HID collections by (vid, pid, serial) so multi-interface devices appear once
+        // while preserving runner-up collection paths for automatic fallback on OS-exclusive locks.
+        let mut candidates_by_key: BTreeMap<(u16, u16, String), Vec<(i32, DiscoveredDevice)>> =
             BTreeMap::new();
 
         for info in api.device_list() {
@@ -274,6 +294,7 @@ impl HidTransport for HidApiTransport {
             let candidate = DiscoveredDevice {
                 id: spec.slug.clone(),
                 path,
+                fallback_paths: Vec::new(),
                 vid,
                 pid,
                 interface_number: info.interface_number(),
@@ -285,24 +306,31 @@ impl HidTransport for HidApiTransport {
                 is_virtual: false,
             };
 
-            let replace = best_by_key
-                .get(&group_key)
-                .is_none_or(|(existing_score, _)| score > *existing_score);
-            if replace {
-                best_by_key.insert(group_key, (score, candidate));
-            }
+            candidates_by_key
+                .entry(group_key)
+                .or_default()
+                .push((score, candidate));
         }
 
         // Disambiguate IDs if multiple identical PIDs are connected simultaneously.
         let mut slug_counts: BTreeMap<String, usize> = BTreeMap::new();
-        let mut devices = Vec::with_capacity(best_by_key.len());
-        for (_, (_, mut dev)) in best_by_key {
-            let count = slug_counts.entry(dev.id.clone()).or_insert(0);
+        let mut devices = Vec::with_capacity(candidates_by_key.len());
+        for (_, mut list) in candidates_by_key {
+            list.sort_by_key(|a| std::cmp::Reverse(a.0));
+            let Some((_, mut best)) = list.drain(..1).next() else {
+                continue;
+            };
+            for (_, alt) in list {
+                if alt.path != best.path && !best.fallback_paths.contains(&alt.path) {
+                    best.fallback_paths.push(alt.path);
+                }
+            }
+            let count = slug_counts.entry(best.id.clone()).or_insert(0);
             *count += 1;
             if *count > 1 {
-                dev.id = format!("{}-{}", dev.id, *count);
+                best.id = format!("{}-{}", best.id, *count);
             }
-            devices.push(dev);
+            devices.push(best);
         }
 
         Ok(devices)
@@ -310,19 +338,39 @@ impl HidTransport for HidApiTransport {
 
     fn open(&self, device: &DiscoveredDevice) -> Result<Box<dyn HidDeviceHandle>> {
         let api = HidApi::new().map_err(|e| HidError::BackendInit(e.to_string()))?;
-        let c_path = CString::new(device.path.as_str()).map_err(|e| HidError::OpenFailed {
-            path: device.path.clone(),
-            reason: e.to_string(),
-        })?;
-        let handle = api
-            .open_path(c_path.as_c_str())
-            .map_err(|e| HidError::OpenFailed {
-                path: device.path.clone(),
-                reason: e.to_string(),
-            })?;
+        let mut last_err: Option<HidError> = None;
 
-        Ok(Box::new(NativeHidHandle {
-            device: std::sync::Mutex::new(handle),
+        for candidate_path in std::iter::once(device.path.as_str())
+            .chain(device.fallback_paths.iter().map(String::as_str))
+        {
+            let c_path = match CString::new(candidate_path) {
+                Ok(p) => p,
+                Err(e) => {
+                    last_err = Some(HidError::OpenFailed {
+                        path: candidate_path.to_owned(),
+                        reason: e.to_string(),
+                    });
+                    continue;
+                }
+            };
+            match api.open_path(c_path.as_c_str()) {
+                Ok(handle) => {
+                    return Ok(Box::new(NativeHidHandle {
+                        device: std::sync::Mutex::new(handle),
+                    }));
+                }
+                Err(e) => {
+                    last_err = Some(HidError::OpenFailed {
+                        path: candidate_path.to_owned(),
+                        reason: e.to_string(),
+                    });
+                }
+            }
+        }
+
+        Err(last_err.unwrap_or_else(|| HidError::OpenFailed {
+            path: device.path.clone(),
+            reason: "no accessible HID collection path".to_owned(),
         }))
     }
 }

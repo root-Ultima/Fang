@@ -361,10 +361,16 @@ impl DeviceSession {
         Ok(clamped)
     }
 
-    /// Read current USB polling rate (`00/85`/`00/C0` on Razer, `0x8060` on Logitech HID++ 2.0).
+    /// Read current USB polling rate (Razer `00/85`/`00/C0`, Logitech HID++ `0x8061`/`0x8060`, Corsair Bragi `0x01`).
     pub fn polling_rate(&mut self) -> Result<PollingRate> {
-        if self.device.spec.protocol == VendorProtocol::HidPlusPlus {
-            return multi_vendor::hidpp_read_polling(self.handle.as_ref());
+        match self.device.spec.protocol {
+            VendorProtocol::HidPlusPlus => {
+                return multi_vendor::hidpp_read_polling(self.handle.as_ref());
+            }
+            VendorProtocol::CorsairCue => {
+                return multi_vendor::corsair_read_polling(&self.device, self.handle.as_ref());
+            }
+            _ => {}
         }
         match self.device.spec.capabilities.polling {
             PollingProtocol::None => Err(HidError::UnsupportedCapability {
@@ -390,7 +396,7 @@ impl DeviceSession {
         }
     }
 
-    /// Set USB polling rate, supporting Razer Classic/HyperPolling v2, Logitech HID++ 2.0, and `SteelSeries` HID.
+    /// Set USB polling rate, supporting Razer Classic/HyperPolling v2, Logitech HID++ 2.0 (up to 8000 Hz), `SteelSeries` HID, and Corsair Bragi.
     pub fn set_polling_rate(&mut self, rate: PollingRate) -> Result<PollingRate> {
         match self.device.spec.protocol {
             VendorProtocol::HidPlusPlus => {
@@ -402,6 +408,9 @@ impl DeviceSession {
                     self.handle.as_ref(),
                     rate,
                 );
+            }
+            VendorProtocol::CorsairCue => {
+                return multi_vendor::corsair_set_polling(&self.device, self.handle.as_ref(), rate);
             }
             _ => {}
         }
@@ -430,7 +439,7 @@ impl DeviceSession {
         }
     }
 
-    /// Read wireless battery level and charging status (Razer `07/80`, Logitech HID++ `0x1004`/`0x1000`, `SteelSeries` `0xD2`/`0x92`).
+    /// Read wireless battery level and charging status (Razer, Logitech HID++, `SteelSeries`, Corsair Bragi, Sony `DualSense`/`DualShock` 4).
     pub fn battery(&mut self) -> Result<BatteryStatus> {
         self.require_cap(self.device.spec.capabilities.battery, "battery")?;
         match self.device.spec.protocol {
@@ -439,6 +448,12 @@ impl DeviceSession {
             }
             VendorProtocol::SteelSeries => {
                 return multi_vendor::steelseries_read_battery(&self.device, self.handle.as_ref());
+            }
+            VendorProtocol::CorsairCue => {
+                return multi_vendor::corsair_read_battery(&self.device, self.handle.as_ref());
+            }
+            VendorProtocol::GamepadHid => {
+                return multi_vendor::sony_gamepad_read_battery(&self.device, self.handle.as_ref());
             }
             _ => {}
         }
@@ -505,10 +520,19 @@ impl DeviceSession {
         Ok(clamped)
     }
 
-    /// Read LED brightness (`0..=255`) on Razer or QMK/VIA V3 keyboards.
+    /// Read LED brightness (`0..=255`) on Razer, QMK/VIA V3, Logitech HID++ (`0x8040`), or Corsair Bragi (`0x02`).
     pub fn brightness(&mut self, led: Option<LedId>) -> Result<u8> {
-        if self.device.spec.protocol == VendorProtocol::QmkVia {
-            return multi_vendor::via_read_brightness(self.handle.as_ref());
+        match self.device.spec.protocol {
+            VendorProtocol::QmkVia => {
+                return multi_vendor::via_read_brightness(self.handle.as_ref());
+            }
+            VendorProtocol::HidPlusPlus => {
+                return multi_vendor::hidpp_read_brightness(self.handle.as_ref());
+            }
+            VendorProtocol::CorsairCue => {
+                return multi_vendor::corsair_read_brightness(&self.device, self.handle.as_ref());
+            }
+            _ => {}
         }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);
         let req = match self.device.spec.capabilities.lighting {
@@ -531,15 +555,35 @@ impl DeviceSession {
         Ok(commands::decode_brightness(&resp))
     }
 
-    /// Set LED brightness (`0..=255`) on Razer or QMK/VIA V3 keyboards.
+    /// Set LED / backlight brightness (`0..=255`) on Razer, QMK/VIA V3, Logitech HID++ (`0x8040`), Corsair Bragi (`0x02`), or Elgato Stream Deck.
     pub fn set_brightness(
         &mut self,
         brightness: u8,
         storage: Storage,
         led: Option<LedId>,
     ) -> Result<u8> {
-        if self.device.spec.protocol == VendorProtocol::QmkVia {
-            return multi_vendor::via_set_brightness(self.handle.as_ref(), brightness);
+        match self.device.spec.protocol {
+            VendorProtocol::QmkVia => {
+                return multi_vendor::via_set_brightness(self.handle.as_ref(), brightness);
+            }
+            VendorProtocol::HidPlusPlus => {
+                return multi_vendor::hidpp_set_brightness(self.handle.as_ref(), brightness);
+            }
+            VendorProtocol::CorsairCue => {
+                return multi_vendor::corsair_set_brightness(
+                    &self.device,
+                    self.handle.as_ref(),
+                    brightness,
+                );
+            }
+            VendorProtocol::Elgato => {
+                return multi_vendor::elgato_set_brightness(
+                    &self.device,
+                    self.handle.as_ref(),
+                    brightness,
+                );
+            }
+            _ => {}
         }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);
         let req = match self.device.spec.capabilities.lighting {
@@ -562,7 +606,7 @@ impl DeviceSession {
         Ok(brightness)
     }
 
-    /// Apply a lighting effect using the device's native protocol (Razer Chroma, Logitech HID++, or QMK/VIA V3).
+    /// Apply a lighting effect using the device's native protocol (Razer Chroma, Logitech HID++, QMK/VIA V3, Elgato Stream Deck, or Sony `DualSense`/`DualShock` 4).
     pub fn set_effect(
         &mut self,
         effect: &LightingEffect,
@@ -575,6 +619,16 @@ impl DeviceSession {
             }
             VendorProtocol::HidPlusPlus => {
                 return multi_vendor::hidpp_set_effect(self.handle.as_ref(), effect);
+            }
+            VendorProtocol::Elgato => {
+                return multi_vendor::elgato_set_effect(&self.device, self.handle.as_ref(), effect);
+            }
+            VendorProtocol::GamepadHid => {
+                return multi_vendor::sony_gamepad_set_effect(
+                    &self.device,
+                    self.handle.as_ref(),
+                    effect,
+                );
             }
             _ => {}
         }

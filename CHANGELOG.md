@@ -4,10 +4,30 @@ All notable engineering changes to **Fang** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-16
+
+### Added
+- **Corsair Bragi Live HID Driver (`fang-usb::multi_vendor`, `VID 0x1B1C`, Usage Page `0xFF42`)**: Implemented zero-allocation 64-byte Bragi packet framing with automatic direct USB (`route 0x08`) and SLIPSTREAM wireless dongle child (`route 0x09`) routing:
+  - Live battery percentage (`prop 0x0F`, tenths-of-a-percent `0..=1000`) and charge state (`prop 0x10`) telemetry.
+  - Live LED brightness read/write (`prop 0x02`, scaled `0..=255` ↔ `0..=1000`).
+  - Live USB polling rate read/write (`prop 0x01`, `125 / 250 / 500 / 1000 Hz`).
+- **Elgato Stream Deck Live HID Driver (`fang-usb::multi_vendor`, `VID 0x0FD9`)**: Added official HID Feature Report backlight brightness (`0..=100%`) and LCD color fill control across both modern Gen 2+ models (`0x03/0x08` brightness, `0x03/0x05` RGB fill on MK.2, 2019 Rev 2, XL V1/V2, Mini V2, Plus, Neo, Scissor) and 2017 Gen 1 legacy models (`0x05/0x55/0xAA/0xD1/0x01` on Original and Mini V1).
+- **Sony `DualSense` & `DualShock` 4 Live HID Driver (`fang-usb::multi_vendor`, `VID 0x054C`)**:
+  - Live USB battery percentage and charging status decoding from Input Report `0x01` (`DualSense` / `DualSense Edge` byte `53`, `DualShock` 4 v1/v2 byte `30`).
+  - Live Touchpad Lightbar RGB control via USB Output Report `0x02` (63-byte `DualSense` / Edge) and `0x05` (32-byte `DualShock` 4).
+- **Logitech HID++ 2.0 8000 Hz Extended Polling, Keyboard Brightness & Multi-Slot Receiver Discovery (`fang-usb::multi_vendor`)**:
+  - Added `0x8061` (`extendedAdjustableReportRate`) read/write support for `125 / 250 / 500 / 1000 / 2000 / 4000 / 8000 Hz` mice (PRO X SUPERLIGHT 2 / DEX) with automatic fallback to `0x8060`.
+  - Added `0x8040` keyboard backlight brightness read/write support for Logitech G/MX keyboards.
+  - Expanded root-feature probing across receiver slots `0xFF` and `0x01..=0x06` so multi-device Unifying, Logi Bolt, and LIGHTSPEED dongles resolve devices paired to any slot.
+- **26 Newly Cataloged 2025–2026 Peripherals (`fang-hw`)**: Expanded the built-in multi-vendor hardware database to **249 devices across 40+ brands**, adding Logitech PRO X SUPERLIGHT 2 DEX, G515 LIGHTSPEED, G915 X LIGHTSPEED, Unifying Receiver; Elgato Stream Deck Original, Mini V1/V2, 2019 Rev 2, XL V2, Neo, MK.2 Scissor; Corsair DARK CORE RGB PRO SE, M75 AIR, DARKSTAR, SCIMITAR ELITE Wireless, K70 MAX, HS80 MAX; SteelSeries Apex Pro Gen 3, Arctis Nova 5; Sony DualShock 4 v1; Wooting 80HE (PCR/Zinc); Keychron Q1 HE, K2 HE; Lemokey P1 Pro; MonsGeek M1W V3; and Endgame Gear OP1 8k.
+
+### Changed
+- **Multi-Collection HID Fallback Arbitration (`fang-usb::transport`)**: `HidApiTransport::enumerate()` now preserves all candidate HID collection paths per `(vid, pid, serial)` sorted by descending protocol score, and `HidApiTransport::open()` automatically falls through runner-up paths whenever the OS holds an exclusive lock on the top-scored collection—eliminating spurious open failures on composite Windows/macOS/Linux mice, keyboards, and headsets.
+- **Expanded Protocol Endpoint Scoring (`fang-usb::transport`)**: Added dedicated usage-page weighting for Corsair Bragi (`0xFF42` / interface 1), Wooting (`0x1337` / `0xFF55`), Elgato Stream Deck (`0x000C`), and Gamepad HID (`0x0001:0x0004..0x0005`).
+
 ## [2.2.0] - 2026-12-16
 
 ### Added
-- **Native Windows Executable Icon & PE Resource Metadata (`fang-cli`, `assets/fang.ico`, `installer/fang.iss`)**: Generated a multi-resolution (`16×16`, `32×32`, `48×48`, `256×256` 32-bit PNG-in-ICO) Fang emblem icon and wired a Windows-scoped `build.rs` via `winresource` to embed the application icon, `ProductName`, `FileDescription`, `ProductVersion`, and `LegalCopyright` directly into `fang.exe` and the Inno Setup installer (`SetupIconFile`, `UninstallDisplayIcon`), paired with a matching inline SVG browser favicon.
 - **Always-On Keep-Alive, Reconnect & Drift-Recovery Watchdog (`fang-hub`)**: Upgraded the background pure-Rust Tokio watchdog to a 30-second smart supervision loop with live `WatchdogStatus` telemetry exposed on `GET /api/v1/health`:
   - **Full Per-Device State Persistence (`device_state.json`)**: Automatically persists mouse DPI, USB polling rate, LED brightness, hardware lighting effects, 6×22 keyboard matrix themes, custom 3-color gradients, wireless idle timers, low-battery thresholds, scroll wheel mode, Smart-Reel, and scroll acceleration.
   - **Hot-Reconnect & Drift Auto-Restore**: Tracks live HID device paths across heartbeats to immediately re-apply all saved settings the moment a wireless keyboard or mouse wakes from deep sleep or reconnects to its dongle, recovers Razer hardware from accidental `Driver` mode back to `Normal` mode, probes DPI/polling/brightness for firmware drift, and periodically refreshes volatile custom per-key matrix frames so settings never revert after hours of idle use.

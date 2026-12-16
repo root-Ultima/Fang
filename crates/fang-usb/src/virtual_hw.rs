@@ -545,6 +545,7 @@ impl HidTransport for VirtualTransport {
             out.push(DiscoveredDevice {
                 id: spec.slug.clone(),
                 path: path.clone(),
+                fallback_paths: Vec::new(),
                 vid: RAZER_VID,
                 pid: spec.pid,
                 interface_number: 0,
