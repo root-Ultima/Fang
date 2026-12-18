@@ -135,6 +135,17 @@ pub const fn vendor_name_for_vid(vid: u16) -> &'static str {
         0x1235 => "Focusrite",
         0x3142 => "Fifine",
         0x1220 => "TC-Helicon / GoXLR",
+        0x17A0 => "Samson",
+        0x352F => "Maono",
+        0x194F => "PreSonus",
+        0x07FD => "MOTU",
+        0x2708 => "Audient",
+        0x1397 => "Behringer",
+        0x2B5A => "Universal Audio",
+        0x33AE => "BEACN",
+        0x1E71 => "NZXT",
+        0x0499 => "Yamaha / Steinberg",
+        0x1686 => "Zoom",
         0x2E1A => "Insta360",
         0x3564 => "OBSBOT",
         0x07CA => "AVerMedia",
@@ -173,9 +184,9 @@ pub const fn vendor_protocol_for_vid(vid: u16) -> VendorProtocol {
         0x0951 | 0x03F0 => VendorProtocol::HyperX,
         0x0B05 => VendorProtocol::AsusRog,
         0x0FD9 => VendorProtocol::Elgato,
-        0x14ED | 0x19F7 | 0xB58E | 0x0909 | 0x1235 | 0x3142 | 0x1220 | 0x1395 | 0x05A7 | 0x041E => {
-            VendorProtocol::UsbAudioHid
-        }
+        0x14ED | 0x19F7 | 0xB58E | 0x0909 | 0x1235 | 0x3142 | 0x1220 | 0x1395 | 0x05A7 | 0x041E
+        | 0x17A0 | 0x352F | 0x194F | 0x07FD | 0x2708 | 0x1397 | 0x2B5A | 0x33AE | 0x1E71
+        | 0x0499 | 0x1686 => VendorProtocol::UsbAudioHid,
         0x2E1A | 0x3564 | 0x07CA => VendorProtocol::UsbCameraHid,
         0x054C | 0x045E | 0x057E | 0x28DE | 0x2DC8 => VendorProtocol::GamepadHid,
         _ => VendorProtocol::GenericHid,

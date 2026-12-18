@@ -76,6 +76,8 @@ pub const fn supports_live_protocol(protocol: VendorProtocol) -> bool {
             | VendorProtocol::CorsairCue
             | VendorProtocol::Elgato
             | VendorProtocol::GamepadHid
+            | VendorProtocol::UsbAudioHid
+            | VendorProtocol::HyperX
     )
 }
 

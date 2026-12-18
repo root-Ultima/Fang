@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use tracing::{debug, trace, warn};
 
 use crate::error::{HidError, Result};
+use crate::mic::{self, MicDspPatch, MicDspState};
 use crate::multi_vendor;
 use crate::transport::{DiscoveredDevice, HidDeviceHandle};
 
@@ -77,6 +78,9 @@ pub struct DeviceSnapshot {
     pub scroll_acceleration: Option<bool>,
     /// Current Smart-Reel setting.
     pub smart_reel: Option<bool>,
+    /// Live onboard microphone DSP state (Shure MV7 / MV7+ / MV6 MOTIV USB HID).
+    #[serde(default)]
+    pub mic_dsp: Option<MicDspState>,
 }
 
 impl DeviceSnapshot {
@@ -102,6 +106,7 @@ impl DeviceSnapshot {
             scroll_mode: None,
             scroll_acceleration: None,
             smart_reel: None,
+            mic_dsp: None,
         }
     }
 }
@@ -630,6 +635,9 @@ impl DeviceSession {
                     effect,
                 );
             }
+            VendorProtocol::HyperX if mic::is_hyperx_rgb_mic(self.device.vid, self.device.pid) => {
+                return mic::hyperx_mic_set_effect(&self.device, self.handle.as_ref(), effect);
+            }
             _ => {}
         }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);
@@ -815,6 +823,16 @@ impl DeviceSession {
         Ok(())
     }
 
+    /// Read onboard microphone DSP state (Shure MV7 / MV7+ / MV6 MOTIV USB HID).
+    pub fn mic_dsp_state(&mut self) -> Result<MicDspState> {
+        mic::shure_read_dsp_state(&self.device, self.handle.as_ref())
+    }
+
+    /// Write onboard microphone DSP settings (Shure MV7 / MV7+ / MV6 MOTIV USB HID).
+    pub fn set_mic_dsp(&mut self, patch: &MicDspPatch) -> Result<MicDspState> {
+        mic::shure_apply_dsp_patch(&self.device, self.handle.as_ref(), patch)
+    }
+
     /// Gather a complete live telemetry snapshot across all capabilities supported by this device.
     pub fn read_snapshot(&mut self) -> DeviceSnapshot {
         if !multi_vendor::supports_live_protocol(self.device.spec.protocol) {
@@ -833,6 +851,9 @@ impl DeviceSession {
             }
             if self.device.spec.capabilities.lighting != LightingProtocol::None {
                 snap.brightness = self.brightness(None).ok();
+            }
+            if mic::is_shure_motiv_mic(self.device.vid, self.device.pid) {
+                snap.mic_dsp = self.mic_dsp_state().ok();
             }
             return snap;
         }
@@ -904,6 +925,7 @@ impl DeviceSession {
             scroll_mode,
             scroll_acceleration,
             smart_reel,
+            mic_dsp: None,
         }
     }
 

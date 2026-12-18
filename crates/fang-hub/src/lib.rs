@@ -1,5 +1,7 @@
 //! Embedded single-file Fang Control Panel UI and Axum local daemon server.
 
+pub mod audio;
+
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -12,7 +14,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use fang_hw::{DeviceRegistry, DeviceSpec};
 use fang_presets::{Profile, ProfileApplyReport, ProfileStore, apply_profile_all};
-use fang_usb::{DeviceSession, DeviceSnapshot, HidTransport, PacketTraceEntry};
+use fang_usb::{
+    DeviceSession, DeviceSnapshot, HidTransport, MicDspPatch, MicDspState, PacketTraceEntry,
+};
 use fang_wire::{
     DeviceMode, DpiStages, DpiValue, LightingEffect, PollingRate, Rgb, ScrollMode, Storage,
 };
@@ -232,6 +236,12 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/sync", post(force_sync_all))
         .route("/api/v1/config/export", get(export_config))
         .route("/api/v1/config/import", post(import_config))
+        .route("/api/v1/microphones", get(list_microphones))
+        .route("/api/v1/microphones/os", post(set_os_microphone))
+        .route(
+            "/api/v1/devices/{id}/mic",
+            get(get_device_mic_dsp).post(set_device_mic_dsp),
+        )
         .route("/api/v1/shutdown", post(request_shutdown))
         .layer(middleware::from_fn(block_cross_site_writes))
         .layer(TraceLayer::new_for_http())
@@ -484,6 +494,8 @@ struct SavedDeviceState {
     smart_reel: Option<bool>,
     #[serde(default)]
     scroll_acceleration: Option<bool>,
+    #[serde(default)]
+    mic_dsp: Option<MicDspPatch>,
 }
 
 fn render_custom_gradient(cfg: &CustomGradientConfig, rows: usize, cols: usize) -> Vec<Vec<Rgb>> {
@@ -632,6 +644,15 @@ fn apply_saved_state_to_session(
             restored = true;
         }
     }
+
+    // 7. Restore Shure MOTIV onboard microphone DSP settings on reconnect/force sync.
+    if force_all
+        && let Some(dsp_patch) = &target.mic_dsp
+        && fang_usb::is_shure_motiv_mic(session.device().vid, session.device().pid)
+        && session.set_mic_dsp(dsp_patch).is_ok()
+    {
+        restored = true;
+    }
     restored
 }
 
@@ -716,6 +737,85 @@ async fn force_sync_all(State(state): State<Arc<DaemonState>>) -> Json<serde_jso
     .await
     .unwrap_or(0);
     Json(serde_json::json!({ "status": "synced", "restored_devices": restored }))
+}
+
+async fn list_microphones() -> Json<serde_json::Value> {
+    let os_mics = tokio::task::spawn_blocking(audio::list_os_microphones)
+        .await
+        .unwrap_or_default();
+    Json(serde_json::json!({ "os_microphones": os_mics }))
+}
+
+async fn set_os_microphone(
+    Json(body): Json<audio::OsMicPatch>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let updated = tokio::task::spawn_blocking(move || audio::apply_os_mic_patch(&body))
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(serde_json::json!({ "os_microphones": updated })))
+}
+
+async fn get_device_mic_dsp(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+) -> Result<Json<MicDspState>, ApiError> {
+    let mut session = state.open_session(&id)?;
+    let dsp = session.mic_dsp_state().map_err(ApiError::from_hid)?;
+    Ok(Json(dsp))
+}
+
+async fn set_device_mic_dsp(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+    Json(patch): Json<MicDspPatch>,
+) -> Result<Json<MicDspState>, ApiError> {
+    let mut session = state.open_session(&id)?;
+    let updated = session.set_mic_dsp(&patch).map_err(ApiError::from_hid)?;
+    let key = session.device().id.clone();
+    update_saved_device_state(&key, |s| {
+        let cur = s.mic_dsp.get_or_insert_with(MicDspPatch::default);
+        if patch.muted.is_some() {
+            cur.muted = patch.muted;
+        }
+        if patch.gain_db.is_some() {
+            cur.gain_db = patch.gain_db;
+        }
+        if patch.headphone_volume_db.is_some() {
+            cur.headphone_volume_db = patch.headphone_volume_db;
+        }
+        if patch.auto_level.is_some() {
+            cur.auto_level = patch.auto_level;
+        }
+        if patch.hpf_hz.is_some() {
+            cur.hpf_hz = patch.hpf_hz;
+        }
+        if patch.limiter.is_some() {
+            cur.limiter = patch.limiter;
+        }
+        if patch.compressor.is_some() {
+            cur.compressor = patch.compressor;
+        }
+        if patch.denoiser.is_some() {
+            cur.denoiser = patch.denoiser;
+        }
+        if patch.popper_stopper.is_some() {
+            cur.popper_stopper = patch.popper_stopper;
+        }
+        if patch.tone_pct.is_some() {
+            cur.tone_pct = patch.tone_pct;
+        }
+        if patch.monitor_mic_pct.is_some() {
+            cur.monitor_mic_pct = patch.monitor_mic_pct;
+        }
+        if patch.monitor_playback_pct.is_some() {
+            cur.monitor_playback_pct = patch.monitor_playback_pct;
+        }
+        if patch.locked.is_some() {
+            cur.locked = patch.locked;
+        }
+    });
+    Ok(Json(updated))
 }
 
 async fn export_config() -> Json<serde_json::Value> {

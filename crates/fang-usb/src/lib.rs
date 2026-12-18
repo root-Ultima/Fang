@@ -10,6 +10,7 @@
 //!   quirk timing, transaction ID routing, and packet trace capture.
 
 pub mod error;
+pub mod mic;
 pub mod multi_vendor;
 pub mod session;
 pub mod transport;
@@ -17,6 +18,7 @@ pub mod udev;
 pub mod virtual_hw;
 
 pub use error::{HidError, Result};
+pub use mic::{MicDspPatch, MicDspState, is_hyperx_rgb_mic, is_shure_motiv_mic};
 pub use multi_vendor::supports_live_protocol;
 pub use session::{DeviceSession, DeviceSnapshot, PacketTraceEntry};
 pub use transport::{DiscoveredDevice, HidApiTransport, HidDeviceHandle, HidTransport};

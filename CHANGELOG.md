@@ -4,6 +4,18 @@ All notable engineering changes to **Fang** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-18
+
+### Added
+- **Shure MOTIV Live USB HID DSP Drivers (`fang-usb::mic`, `VID 0x14ED`)**: Implemented native, driver-swap-free USB HID control for Shure broadcast microphones with automatic watchdog persistence:
+  - **Shure MV7 (`14ED:1012`) ASCII HID Console (`Usage Page 0xFF00`, Interface 3)**: Lock-safe 64-byte NUL-terminated command engine supporting live hardware mute (`micMute`), preamp input gain (`0..=36 dB`), headphone monitor volume (`-24..=0 dB`), front touch-panel lock (`lock`), and firmware version queries (`fwVersion`).
+  - **Shure MV7+ / MV6 / MV88+ / MVX2U / MVi (`14ED:1019`, `101A`, `1011`, `1016`, `1009`) Binary MOTIV Protocol**: 64-byte CRC-16/ANSI (`0xA001`) framed DSP driver controlling hardware mute (`0x0104`), 0.5 dB preamp gain (`0x0102`), Auto-Level Mode (`0x0185`), High-Pass Filter (`0x0106`: Off / 75 Hz / 150 Hz), Limiter (`0x0151`), Compressor (`0x015C`: Off / Light / Medium / Heavy), Real-Time Denoiser (`0x0158`), Digital Popper Stopper (`0x0381`), Tone balance (`0x0204`: `-100..=+100`), and headphone direct-monitor mix (`0x0186`).
+- **`HyperX` `QuadCast` S / `DuoCast` / `QuadCast` 2 S Live RGB HID Driver (`fang-usb::mic`, `Usage Page 0xFF90`)**: Added 65-byte HID feature report dual-zone RGB control (`0x81` color + `0x04 0xF2` commit) across Kingston (`0951:171F`) and HP (`03F0:0F8B`, `028C`, `048C`, `068C`, `098C`) microphone revisions.
+- **Universal OS Microphone Studio (`fang-hub::audio`, `GET /api/v1/microphones`, `POST /api/v1/microphones/os`, `GET/POST /api/v1/devices/{id}/mic`)**:
+  - Zero-dependency cross-platform audio capture control supporting **every microphone recognized by the OS** (USB, XLR audio interfaces, wireless headsets, Bluetooth, and built-in mics) via Windows CoreAudio (`IMMDeviceEnumerator` / `IAudioEndpointVolume`), Linux PipeWire/PulseAudio (`pactl`), and macOS CoreAudio (`osascript`).
+  - Added a dedicated **Microphones** studio panel in Gear Deck with instant Mute/Live toggles and 0–100% input gain sliders for all system microphones, plus a full **Shure Onboard DSP** card when a Shure MOTIV microphone is connected.
+- **31 Newly Cataloged Broadcast Microphones & Studio Audio Interfaces (`fang-hw`)**: Expanded the built-in hardware database to **280 devices across 50+ brands**, adding Shure MV7+, MV6, MV88+, MVX2U, MVi; HyperX QuadCast S HP revisions, DuoCast, QuadCast 2 S; Rode NT-USB Mini, XDM-100, RODECaster Duo; Elgato Wave:1, Wave XLR, Wave Neo; Logitech Yeti GX, Yeti Orb; Blue Yeti Nano; Samson Q2U, Q9U; Fifine AM8, K688; Maono PD200X; Focusrite Scarlett 2i2 4th Gen; SteelSeries Alias; Sennheiser Profile USB; BEACN Mic; NZXT Capsule; Audient iD4 MKII; and Universal Audio Volt 2.
+
 ## [2.3.0] - 2026-12-16
 
 ### Added

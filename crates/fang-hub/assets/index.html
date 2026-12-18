@@ -648,6 +648,13 @@
         <div class="empty-state">Scanning USB peripherals…</div>
       </div>
 
+      <div id="mic-studio-panel" class="panel">
+        <h2>🎙️ Microphones <span id="mic-count">0</span></h2>
+        <div id="mic-studio-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;">
+          <div style="color:var(--muted);font-size:13px;">Scanning system microphones…</div>
+        </div>
+      </div>
+
       <div class="panel">
         <h2>Recent changes <span id="pkt-count">0</span></h2>
         <div id="packet-log" class="packet-log"></div>
@@ -1093,6 +1100,59 @@
           </div>`;
       }
 
+      if (d.mic_dsp) {
+        const m = d.mic_dsp;
+        const isBinary = m.protocol_variant === 'shure_motiv_binary';
+        const gainVal = m.gain_db ?? 18;
+        const hpVol = m.headphone_volume_db ?? -6;
+        const hpf = m.hpf_hz ?? 0;
+        const comp = m.compressor ?? 0;
+        const tone = m.tone_pct ?? 0;
+        cards += `
+          <div class="control-box" style="grid-column:span 2;">
+            <h3>Shure Onboard DSP <span class="val-badge">${m.muted ? 'MUTED' : 'LIVE'} · ${gainVal.toFixed(1)} dB</span></h3>
+            <div class="seg-row">
+              <button class="btn ${m.muted ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {muted: ${!m.muted}})">${m.muted ? '🔇 Unmute Mic' : '🎙️ Mute Mic'}</button>
+              ${isBinary ? `<button class="btn ${m.auto_level ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {auto_level: ${!m.auto_level}})">Auto-Level: ${m.auto_level ? 'On' : 'Manual'}</button>` : ''}
+              ${m.locked !== null && m.locked !== undefined ? `<button class="btn ${m.locked ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {locked: ${!m.locked}})">Panel Lock: ${m.locked ? 'On' : 'Off'}</button>` : ''}
+            </div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:8px;">Preamp Input Gain: <strong id="shure-gain-val" style="color:var(--text)">${gainVal.toFixed(1)} dB</strong></div>
+            <input type="range" min="0" max="36" step="${isBinary ? '0.5' : '1'}" value="${gainVal}"
+              oninput="document.getElementById('shure-gain-val').textContent=Number(this.value).toFixed(1)+' dB'"
+              onchange="setMicDsp('${d.id}', {gain_db: Number(this.value)})" />
+            ${!isBinary ? `
+              <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">Headphone Monitor Volume: <strong id="shure-hp-val" style="color:var(--text)">${hpVol} dB</strong></div>
+              <input type="range" min="-24" max="0" step="1" value="${hpVol}"
+                oninput="document.getElementById('shure-hp-val').textContent=this.value+' dB'"
+                onchange="setMicDsp('${d.id}', {headphone_volume_db: Number(this.value)})" />
+            ` : `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+                <div>
+                  <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">High-Pass Filter</div>
+                  <div class="seg-row">
+                    ${[0, 75, 150].map(hz => `<button class="btn ${hpf === hz ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {hpf_hz: ${hz}})">${hz === 0 ? 'Off' : hz + ' Hz'}</button>`).join('')}
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Compressor</div>
+                  <div class="seg-row">
+                    ${[['Off',0],['Light',1],['Med',2],['Heavy',3]].map(([lbl,v]) => `<button class="btn ${comp === v ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {compressor: ${v}})">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+              </div>
+              <div class="seg-row" style="margin-top:8px;">
+                <button class="btn ${m.denoiser ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {denoiser: ${!m.denoiser}})">Denoiser: ${m.denoiser ? 'On' : 'Off'}</button>
+                <button class="btn ${m.popper_stopper ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {popper_stopper: ${!m.popper_stopper}})">Popper Stopper: ${m.popper_stopper ? 'On' : 'Off'}</button>
+                <button class="btn ${m.limiter ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {limiter: ${!m.limiter}})">Limiter: ${m.limiter ? 'On' : 'Off'}</button>
+              </div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:8px;">Tone (Dark ↔ Bright): <strong id="shure-tone-val" style="color:var(--text)">${tone > 0 ? '+' + tone : tone}</strong></div>
+              <input type="range" min="-100" max="100" step="5" value="${tone}"
+                oninput="document.getElementById('shure-tone-val').textContent=(this.value>0?'+':'')+this.value"
+                onchange="setMicDsp('${d.id}', {tone_pct: Number(this.value)})" />
+            `}
+          </div>`;
+      }
+
       const vidHex = d.vid.toString(16).padStart(4,'0').toUpperCase();
       if (!cards) {
         cards = `
@@ -1295,8 +1355,60 @@
       `).join('');
     }
 
+    async function setMicDsp(id, patch) {
+      try {
+        const dsp = await api(`/api/v1/devices/${id}/mic`, { method:'POST', body: JSON.stringify(patch) });
+        devices = devices.map(d => d.id === id ? { ...d, mic_dsp: dsp } : d);
+        renderDetail();
+        notify('Shure microphone DSP updated & locked');
+      } catch (e) { notify(e.message); }
+    }
+    let osMics = [];
+    function renderOsMics() {
+      const host = document.getElementById('mic-studio-list');
+      document.getElementById('mic-count').textContent = String(osMics.length);
+      if (!osMics.length) {
+        host.innerHTML = '<div style="color:var(--muted);font-size:13px;">No active OS microphones detected. Plug in any USB, XLR, or headset microphone and click Refresh.</div>';
+        return;
+      }
+      host.innerHTML = osMics.map((m, idx) => `
+        <div class="control-box" style="margin:0;">
+          <h3 style="font-size:13.5px;gap:6px;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${m.name}">${m.name}</span>
+            <span class="val-badge">${m.muted ? 'MUTED' : m.volume_percent + '%'}</span>
+          </h3>
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:6px;">
+            <span>${m.backend}${m.is_default ? ' · Default' : ''}</span>
+            <button class="btn ${m.muted ? 'active-opt' : ''}" style="padding:4px 10px;font-size:11.5px;" onclick="setOsMic(${idx}, {muted: ${!m.muted}})">${m.muted ? '🔇 Unmute' : '🎙️ Mute'}</button>
+          </div>
+          <input type="range" min="0" max="100" step="1" value="${m.volume_percent}"
+            onchange="setOsMic(${idx}, {volume_percent: Number(this.value)})" />
+        </div>
+      `).join('');
+    }
+    async function loadMicrophones() {
+      try {
+        const res = await api('/api/v1/microphones');
+        osMics = res.os_microphones || [];
+        renderOsMics();
+      } catch (e) {
+        document.getElementById('mic-studio-list').innerHTML = '<div style="color:var(--muted);font-size:13px;">Microphone scan unavailable.</div>';
+      }
+    }
+    async function setOsMic(idx, patch) {
+      const target = osMics[idx];
+      if (!target) return;
+      try {
+        const res = await api('/api/v1/microphones/os', { method:'POST', body: JSON.stringify({ id: target.id, ...patch }) });
+        osMics = res.os_microphones || osMics;
+        renderOsMics();
+        notify(`Updated ${target.name}`);
+      } catch (e) { notify(e.message); }
+    }
+
     refreshAll();
     loadCatalog('');
+    loadMicrophones();
   </script>
 </body>
 </html>

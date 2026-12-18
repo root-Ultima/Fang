@@ -51,7 +51,7 @@ If you own a gaming mouse, mechanical keyboard, wireless headset, or stream gear
 | **Background Processes** | 10+ | 8+ | 6+ | 24 | 8+ | ✅ **`1` (only while open)** |
 | **Account Required?** | ❌ Pushed | ❌ Required | ❌ Pushed | ❌ Pushed | ❌ Pushed | ✅ **Never (100% offline)** |
 | **Ads & Auto-Updaters** | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ❌ Yes | ✅ **Zero network traffic** |
-| **Works Across Brands** | 1 brand | 1 brand | 1 brand | 1 brand | 1 brand | ✅ **40+ brands / 249 devices** |
+| **Works Across Brands** | 1 brand | 1 brand | 1 brand | 1 brand | 1 brand | ✅ **50+ brands / 280 devices** |
 | **Built With** | C++ / C# / JS | C# / JS | C# / JS | C++ / C# | C++ / C# | ✅ **100% memory-safe Rust** |
 
 <sub>Vendor figures reflect published Windows 11 measurements from OpenMouse (Oct 2026), TechOnRamen (Oct 2026), and Tom's Hardware (2025); actual numbers vary by OS, installed modules, and connected gear. Fang's 3.18 MB footprint is measured directly from the v2.1.0 release `fang.exe` binary (3,329,536 bytes). Fang is an independent open-source project and is not affiliated with any hardware manufacturer.</sub>
@@ -148,6 +148,8 @@ For systems engineers, protocol hackers, and contributors who want to know how F
 | **SteelSeries (`0x1038`)** | 65-byte output / 64-byte input interrupt reports on Usage Page `0xFFC0` (with explicit `0xFF00` `EPIPE` avoidance), wireless (`0x40`) vs. wired opcode bit routing | Aerox 3/5/9 Wireless battery (`0xD2`/`0x92` 5%-step + charging bit), Rival 3 Wireless Gen 2 battery (`0xAA 0x01`), polling rate writes (`0x6B`/`0x2B`/`0x17`) |
 | **Elgato Stream Deck (`0x0FD9`)** | Official HID Feature Reports across Gen 2+ (`0x03/0x08` 32-byte) and 2017 Gen 1 (`0x05/0x55/0xAA/0xD1/0x01` 17-byte) Stream Deck models | Backlight brightness control (`0` to `100%`) and Gen 2+ LCD color fill (`0x03/0x05`) across Original, Mini, MK.2, XL, Plus, and Neo |
 | **Sony DualSense / DS4 (`0x054C`)** | Standard USB HID Input Report (`0x01`) and Output Reports (`0x02` 63-byte DualSense / Edge, `0x05` 32-byte DualShock 4) | Live USB battery & charging status decoding plus real-time Touchpad Lightbar RGB color control |
+| **Shure MOTIV Mics (`0x14ED`)** | MV7 64-byte ASCII HID console (`0xFF00` iface 3, lock-safe) & MV7+ / MV6 64-byte binary MOTIV protocol with CRC-16/ANSI (`0xA001`) | Hardware mute, 0 to 36 dB preamp gain, Auto-Level, High-Pass Filter (75/150 Hz), limiter, compressor, denoiser, popper stopper, tone, monitor mix, and panel lock |
+| **HyperX QuadCast S / All OS Mics** | 65-byte RGB HID feature reports (`0xFF90`, `0x81` + `0x04 0xF2`) plus native Windows CoreAudio, Linux PipeWire/PulseAudio, and macOS CoreAudio capture endpoints | Dual-zone QuadCast S / DuoCast / QuadCast 2 S RGB plus live OS input gain (0 to 100%) and mute control for every USB, XLR, headset, and built-in microphone |
 
 ### Six-Crate Acyclic Rust Architecture
 
@@ -156,8 +158,8 @@ Fang is structured as a strict 5-layer workspace compiled with `Edition 2024`, `
 | Crate | Responsibility |
 | :--- | :--- |
 | **`fang-wire`** | 90-byte HID Feature Report framing, XOR-8 CRC, Report ID routing, Normal-mode recovery with Factory Test Mode interlock, and command codecs |
-| **`fang-hw`** | Composite `(vid, pid)` registry of 249 peripherals across 40+ brands, protocol/category capability synthesis, endpoint hints, and TOML overlay loader |
-| **`fang-usb`** | Cross-platform `HidApiTransport` (Linux `hidraw`, Windows `hid.dll`, macOS `IOHIDManager`), protocol-weighted endpoint scoring with multi-collection fallback, 7 live vendor drivers (`Razer`, `Logitech HID++`, `Corsair Bragi`, `QMK/VIA`, `SteelSeries`, `Elgato`, `Sony DualSense/DS4`), retry-aware `DeviceSession`, virtual simulator, and Linux `udev` generator |
+| **`fang-hw`** | Composite `(vid, pid)` registry of 280 peripherals across 50+ brands, protocol/category capability synthesis, endpoint hints, and TOML overlay loader |
+| **`fang-usb`** | Cross-platform `HidApiTransport` (Linux `hidraw`, Windows `hid.dll`, macOS `IOHIDManager`), protocol-weighted endpoint scoring with multi-collection fallback, 9 live vendor drivers (`Razer`, `Logitech HID++`, `Corsair Bragi`, `QMK/VIA`, `SteelSeries`, `Elgato`, `Sony DualSense/DS4`, `Shure MOTIV`, `HyperX QuadCast S`), retry-aware `DeviceSession`, virtual simulator, and Linux `udev` generator |
 | **`fang-presets`** | Local declarative TOML profile store (`~/.config/fang/profiles`) and multi-device batch applicator |
 | **`fang-hub`** | Localhost-bound Axum HTTP API (`127.0.0.1:41937`), `Sec-Fetch-Site` cross-site write guard, `POST /api/v1/shutdown` single-instance handoff, procedural 6x22 keyboard matrix renderer, and embedded Gear Deck UI |
 | **`fang-cli`** | Single-binary entrypoint combining scriptable CLI control with zero-console Windows GUI launch (`windows_subsystem = "windows"`) |
