@@ -229,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "fang-cli"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "fang-hub"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "axum",
  "fang-hw",
@@ -262,13 +262,12 @@ dependencies = [
  "tempfile",
  "tokio",
  "tower",
- "tower-http",
  "tracing",
 ]
 
 [[package]]
 name = "fang-hw"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "fang-wire",
  "serde",
@@ -279,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "fang-presets"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "fang-hw",
  "fang-usb",
@@ -292,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "fang-usb"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "fang-hw",
  "fang-wire",
@@ -304,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "fang-wire"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "serde",
  "thiserror",
@@ -930,22 +929,6 @@ dependencies = [
  "pin-project-lite",
  "sync_wrapper",
  "tokio",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "tower-http"
-version = "0.6.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
-dependencies = [
- "bitflags",
- "bytes",
- "http",
- "http-body",
- "pin-project-lite",
  "tower-layer",
  "tower-service",
  "tracing",

@@ -25,8 +25,19 @@ use crate::cli::{
     RgbCommand, ScrollCommand,
 };
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    // Use a single-threaded Tokio runtime with a capped blocking pool (max 2 threads,
+    // 512 KiB stacks) instead of spawning one OS worker thread per logical CPU core.
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(2)
+        .thread_stack_size(512 * 1024)
+        .build()
+        .context("failed to initialize Tokio runtime")?;
+    rt.block_on(async_main())
+}
+
+async fn async_main() -> Result<()> {
     let args = Cli::parse();
     init_logging(args.log_format);
 

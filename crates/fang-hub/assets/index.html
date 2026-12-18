@@ -1463,10 +1463,7 @@
       if (activeTag === 'INPUT' || activeTag === 'SELECT') return;
       hotplugBusy = true;
       try {
-        const [devs, micRes] = await Promise.all([
-          api('/api/v1/devices'),
-          api('/api/v1/microphones'),
-        ]);
+        const devs = await api('/api/v1/devices');
         const prevIds = new Set(devices.map(d => d.id));
         const nextIds = new Set(devs.map(d => d.id));
         const added = devs.filter(d => !prevIds.has(d.id));
@@ -1483,13 +1480,10 @@
           }
           renderDeviceList();
           renderDetail();
-        }
-        const nextMics = micRes.os_microphones || [];
-        const prevMicSig = osMics.map(m => `${m.id}:${m.muted}:${m.volume_percent}`).join('|');
-        const nextMicSig = nextMics.map(m => `${m.id}:${m.muted}:${m.volume_percent}`).join('|');
-        if (prevMicSig !== nextMicSig) {
-          osMics = nextMics;
-          renderOsMics();
+          // Re-scan OS microphones only when USB topology changed.
+          if (added.length || removed.length) {
+            await loadMicrophones();
+          }
         }
       } catch {}
       finally { hotplugBusy = false; }

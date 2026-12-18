@@ -5,7 +5,19 @@
 //! Linux (`PipeWire` / `PulseAudio` via `pactl`), and macOS (`osascript`), with zero `unsafe` Rust
 //! and zero extra runtime dependencies.
 
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
 use serde::{Deserialize, Serialize};
+
+const MIC_CACHE_TTL: Duration = Duration::from_secs(15);
+
+type MicCacheSlot = Mutex<Option<(Instant, Vec<OsMicrophone>)>>;
+
+fn mic_cache() -> &'static MicCacheSlot {
+    static CACHE: OnceLock<MicCacheSlot> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
 
 /// Live OS-level audio capture endpoint (microphone).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,8 +48,22 @@ pub struct OsMicPatch {
     pub muted: Option<bool>,
 }
 
-/// Enumerate all active OS capture microphones with live volume and mute telemetry.
+/// Enumerate all active OS capture microphones with live volume and mute telemetry (15s TTL cache).
 pub fn list_os_microphones() -> Vec<OsMicrophone> {
+    if let Ok(guard) = mic_cache().lock()
+        && let Some((ts, cached)) = guard.as_ref()
+        && ts.elapsed() < MIC_CACHE_TTL
+    {
+        return cached.clone();
+    }
+    let fresh = list_os_microphones_uncached();
+    if let Ok(mut guard) = mic_cache().lock() {
+        *guard = Some((Instant::now(), fresh.clone()));
+    }
+    fresh
+}
+
+fn list_os_microphones_uncached() -> Vec<OsMicrophone> {
     #[cfg(target_os = "windows")]
     {
         windows_list_mics().unwrap_or_default()
@@ -61,23 +87,26 @@ pub fn apply_os_mic_patch(patch: &OsMicPatch) -> Result<Vec<OsMicrophone>, Strin
     #[cfg(target_os = "windows")]
     {
         windows_apply_patch(patch)?;
-        Ok(windows_list_mics().unwrap_or_default())
     }
     #[cfg(target_os = "linux")]
     {
         linux_apply_patch(patch)?;
-        Ok(linux_list_mics().unwrap_or_default())
     }
     #[cfg(target_os = "macos")]
     {
         macos_apply_patch(patch)?;
-        Ok(macos_list_mics().unwrap_or_default())
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = patch;
-        Err("OS microphone control is not supported on this platform".to_owned())
+        return Err("OS microphone control is not supported on this platform".to_owned());
     }
+
+    let fresh = list_os_microphones_uncached();
+    if let Ok(mut guard) = mic_cache().lock() {
+        *guard = Some((Instant::now(), fresh.clone()));
+    }
+    Ok(fresh)
 }
 
 // ── Windows CoreAudio (IMMDeviceEnumerator + IAudioEndpointVolume) ──────────────────

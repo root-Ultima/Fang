@@ -22,11 +22,10 @@ use fang_wire::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
-use tower_http::trace::TraceLayer;
 use tracing::info;
 
 const CONTROL_PANEL_HTML: &str = include_str!("../assets/index.html");
-const MAX_GLOBAL_PACKETS: usize = 120;
+const MAX_GLOBAL_PACKETS: usize = 32;
 
 /// Default local daemon port (chosen outside common 3000/5173/8080 ranges).
 pub const DEFAULT_PORT: u16 = 41937;
@@ -244,7 +243,6 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         )
         .route("/api/v1/shutdown", post(request_shutdown))
         .layer(middleware::from_fn(block_cross_site_writes))
-        .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 

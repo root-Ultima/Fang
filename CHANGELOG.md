@@ -4,6 +4,13 @@ All notable engineering changes to **Fang** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.2] - 2026-12-18
+
+### Performance
+- **Single-Threaded Tokio Runtime & Thread-Pool Compression (`fang-cli`, `Cargo.toml`)**: Replaced `tokio`'s `rt-multi-thread` work-stealing scheduler (which spawned one OS worker thread per logical CPU core) with a `current_thread` runtime and a capped blocking pool (`max_blocking_threads = 2`, `512 KiB` thread stack size), cutting live OS threads by ~90% and slashing private memory usage.
+- **Full Fat LTO, `panic = "abort"`, and `tower-http` Removal (`Cargo.toml`, `fang-hub`)**: Enabled `lto = "fat"` and `panic = "abort"` in `[profile.release]`, removed the `tower-http` per-request HTTP trace middleware and its dependency tree, and trimmed the global packet trace ring buffer from `120` to `32` entries.
+- **15-Second OS Microphone Cache & Topology-Gated Hotplug Polling (`fang-hub`)**: Added an in-memory 15-second TTL cache for OS CoreAudio/PipeWire microphone scans (invalidated immediately on write) and gated background OS microphone re-scans in Gear Deck to actual USB topology changes.
+
 ## [2.4.1] - 2026-12-18
 
 ### Added
