@@ -4,6 +4,15 @@ All notable engineering changes to **Fang** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-18
+
+### Added
+- **Shure MV7+ Page `0x0C` LED Touch-Strip Controls (`fang-usb::mic`, `fang-hub`)**: Added full live read/write control for the MV7+ multicolor LED touch bar (`CMD_GET_LOCK`/`CMD_SET_LOCK` `01/02 02 01` on page `0x0C`): LED Mode (`Live Meter`, `Pulsing`, `Solid`, `Off` blackout), LED Brightness (`Low 0x03`, `Med 0x04`, `High 0x05`, `Max 0x06`), Live Meter Palettes (`Default`, `Seaside`, `Space`, `Fruity`), and custom RGB strip color (`#RRGGBB`), persisted by the watchdog.
+- **Automatic Live USB & Microphone Hotplug Detection (`fang-hub`)**: Added a 4-second background hotplug watcher in Gear Deck that automatically surfaces newly plugged-in or unplugged USB peripherals and OS microphones (and auto-selects newly connected configurable gear) with zero manual page refreshes.
+
+### Fixed
+- **Shure MV7+ Top-Level Gear Visibility & Unified Hardware/OS Mute Sync (`fang-hub`, `fang-usb`)**: Promoted microphones with live onboard DSP (`mic_dsp`) out of the passive drawer into primary Connected Gear, synchronized OS CoreAudio mute with Shure HID hardware mute in both directions so toggling Mute always updates the physical red LED mute state, and automatically switched off Auto-Level when adjusting manual preamp gain (`gain_db`).
+
 ## [2.4.0] - 2026-12-18
 
 ### Added

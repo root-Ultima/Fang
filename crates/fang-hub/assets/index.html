@@ -792,6 +792,7 @@
     }
 
     function hasControls(d) {
+      if (d.mic_dsp) return true;
       const c = d.spec?.capabilities;
       if (!c) return false;
       return Boolean(
@@ -1149,6 +1150,37 @@
               <input type="range" min="-100" max="100" step="5" value="${tone}"
                 oninput="document.getElementById('shure-tone-val').textContent=(this.value>0?'+':'')+this.value"
                 onchange="setMicDsp('${d.id}', {tone_pct: Number(this.value)})" />
+              ${m.led_behavior !== null && m.led_behavior !== undefined ? `
+                <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+                  <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;">LED Touch Strip</div>
+                  <div class="seg-row">
+                    ${[['Live Meter',0],['Pulsing',1],['Solid',2],['Off',3]].map(([lbl,v]) => `<button class="btn ${m.led_behavior === v ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {led_behavior: ${v}})">${lbl}</button>`).join('')}
+                  </div>
+                  ${m.led_behavior !== 3 ? `
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+                      <div>
+                        <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">LED Brightness</div>
+                        <div class="seg-row">
+                          ${[['Low',3],['Med',4],['High',5],['Max',6]].map(([lbl,v]) => `<button class="btn ${m.led_brightness === v ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {led_brightness: ${v}})">${lbl}</button>`).join('')}
+                        </div>
+                      </div>
+                      <div>
+                        <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">${m.led_behavior === 0 ? 'Meter Palette' : 'Strip Color'}</div>
+                        ${m.led_behavior === 0 ? `
+                          <div class="seg-row">
+                            ${[['Default',0],['Seaside',1],['Space',2],['Fruity',3]].map(([lbl,v]) => `<button class="btn ${m.led_live_theme === v ? 'active-opt' : ''}" onclick="setMicDsp('${d.id}', {led_live_theme: ${v}})">${lbl}</button>`).join('')}
+                          </div>
+                        ` : `
+                          <div style="display:flex;align-items:center;gap:8px;">
+                            <input type="color" value="${m.led_color && m.led_color !== '#000000' ? m.led_color : '#b2ff33'}" onchange="setMicDsp('${d.id}', {led_color: this.value})" style="height:32px;width:54px;border:none;background:none;cursor:pointer;" />
+                            <span style="font-size:12px;color:var(--muted);">${m.led_color || '#b2ff33'}</span>
+                          </div>
+                        `}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
             `}
           </div>`;
       }
@@ -1360,7 +1392,15 @@
         const dsp = await api(`/api/v1/devices/${id}/mic`, { method:'POST', body: JSON.stringify(patch) });
         devices = devices.map(d => d.id === id ? { ...d, mic_dsp: dsp } : d);
         renderDetail();
-        notify('Shure microphone DSP updated & locked');
+        if (patch.muted !== undefined) {
+          const matchOs = osMics.find(m => m.name.toLowerCase().includes('shure') || m.name.toLowerCase().includes('mv7'));
+          if (matchOs && matchOs.muted !== patch.muted) {
+            const res = await api('/api/v1/microphones/os', { method:'POST', body: JSON.stringify({ id: matchOs.id, muted: patch.muted }) });
+            osMics = res.os_microphones || osMics;
+            renderOsMics();
+          }
+        }
+        notify('Shure microphone updated & locked');
       } catch (e) { notify(e.message); }
     }
     let osMics = [];
@@ -1368,7 +1408,7 @@
       const host = document.getElementById('mic-studio-list');
       document.getElementById('mic-count').textContent = String(osMics.length);
       if (!osMics.length) {
-        host.innerHTML = '<div style="color:var(--muted);font-size:13px;">No active OS microphones detected. Plug in any USB, XLR, or headset microphone and click Refresh.</div>';
+        host.innerHTML = '<div style="color:var(--muted);font-size:13px;">No active OS microphones detected. Plug in any USB, XLR, or headset microphone — Fang will auto-detect it.</div>';
         return;
       }
       host.innerHTML = osMics.map((m, idx) => `
@@ -1402,13 +1442,63 @@
         const res = await api('/api/v1/microphones/os', { method:'POST', body: JSON.stringify({ id: target.id, ...patch }) });
         osMics = res.os_microphones || osMics;
         renderOsMics();
+        if (patch.muted !== undefined) {
+          const lower = target.name.toLowerCase();
+          const shureDev = devices.find(d => d.mic_dsp && (lower.includes('shure') || lower.includes('mv7') || lower.includes('mv6')));
+          if (shureDev) {
+            const dsp = await api(`/api/v1/devices/${shureDev.id}/mic`, { method:'POST', body: JSON.stringify({ muted: patch.muted }) });
+            devices = devices.map(d => d.id === shureDev.id ? { ...d, mic_dsp: dsp } : d);
+            renderDetail();
+          }
+        }
         notify(`Updated ${target.name}`);
       } catch (e) { notify(e.message); }
+    }
+
+    // Automatic USB & Microphone hotplug detection (no manual page refresh needed).
+    let hotplugBusy = false;
+    async function pollHotplug() {
+      if (hotplugBusy || document.hidden) return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'SELECT') return;
+      hotplugBusy = true;
+      try {
+        const [devs, micRes] = await Promise.all([
+          api('/api/v1/devices'),
+          api('/api/v1/microphones'),
+        ]);
+        const prevIds = new Set(devices.map(d => d.id));
+        const nextIds = new Set(devs.map(d => d.id));
+        const added = devs.filter(d => !prevIds.has(d.id));
+        const removed = devices.filter(d => !nextIds.has(d.id));
+        const prevSig = devices.map(d => `${d.id}:${d.mic_dsp?.muted}:${d.battery?.percent}`).join('|');
+        const nextSig = devs.map(d => `${d.id}:${d.mic_dsp?.muted}:${d.battery?.percent}`).join('|');
+        if (added.length || removed.length || prevSig !== nextSig) {
+          devices = [...devs].sort((a, b) => Number(hasControls(b)) - Number(hasControls(a)));
+          if (added.length && hasControls(added[0])) {
+            selectedId = added[0].id;
+            notify(`Connected: ${added[0].spec.name}`);
+          } else if (!selectedId || !devices.some(d => d.id === selectedId)) {
+            selectedId = devices[0]?.id ?? null;
+          }
+          renderDeviceList();
+          renderDetail();
+        }
+        const nextMics = micRes.os_microphones || [];
+        const prevMicSig = osMics.map(m => `${m.id}:${m.muted}:${m.volume_percent}`).join('|');
+        const nextMicSig = nextMics.map(m => `${m.id}:${m.muted}:${m.volume_percent}`).join('|');
+        if (prevMicSig !== nextMicSig) {
+          osMics = nextMics;
+          renderOsMics();
+        }
+      } catch {}
+      finally { hotplugBusy = false; }
     }
 
     refreshAll();
     loadCatalog('');
     loadMicrophones();
+    setInterval(pollHotplug, 4000);
   </script>
 </body>
 </html>

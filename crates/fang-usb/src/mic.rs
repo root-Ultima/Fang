@@ -27,8 +27,20 @@ const MV7P_TIMEOUT_MS: i32 = 120;
 
 const CMD_GET_FEAT: [u8; 3] = [0x01, 0x02, 0x02];
 const CMD_SET_FEAT: [u8; 3] = [0x02, 0x02, 0x02];
+const CMD_GET_LOCK: [u8; 3] = [0x01, 0x02, 0x01];
+const CMD_SET_LOCK: [u8; 3] = [0x02, 0x02, 0x01];
 const CMD_CONFIRM: [u8; 3] = [0x01, 0x00, 0x00];
 const RES_GET_FEAT: [u8; 3] = [0x03, 0x02, 0x02];
+const RES_GET_LOCK: [u8; 3] = [0x03, 0x02, 0x01];
+
+const LED_PAGE: u8 = 0x0C;
+const LED_SUB_BRIGHTNESS: u8 = 0x42;
+const LED_SUB_LIVE_THEME: u8 = 0x96;
+const LED_SUB_SOLID_COLOR: u8 = 0xA2;
+const LED_SUB_PULSING_COLOR: u8 = 0xA3;
+const LED_SUB_BEHAVIOR: u8 = 0xA4;
+const LED_SUB_SOLID_THEME: u8 = 0xA5;
+const LED_SUB_PULSING_THEME: u8 = 0xA6; // Write-only (GET aliases FEAT_LOCK)
 
 /// Complete onboard DSP telemetry and control snapshot for a hardware-controllable USB microphone.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -63,6 +75,18 @@ pub struct MicDspState {
     pub locked: Option<bool>,
     /// Firmware version string reported by the microphone.
     pub firmware: Option<String>,
+    /// MV7+ LED touch-bar mode (`0` = Live Meter, `1` = Pulsing, `2` = Solid, `3` = Off/Blackout).
+    #[serde(default)]
+    pub led_behavior: Option<u8>,
+    /// MV7+ LED touch-bar brightness (`3` = Low, `4` = Med, `5` = High, `6` = Max).
+    #[serde(default)]
+    pub led_brightness: Option<u8>,
+    /// MV7+ Live Meter palette (`0` = Default, `1` = Seaside, `2` = Space, `3` = Fruity).
+    #[serde(default)]
+    pub led_live_theme: Option<u8>,
+    /// MV7+ Solid / Pulsing custom RGB color (`"#RRGGBB"`).
+    #[serde(default)]
+    pub led_color: Option<String>,
 }
 
 /// Partial update payload for writing onboard microphone DSP controls.
@@ -94,6 +118,18 @@ pub struct MicDspPatch {
     pub monitor_playback_pct: Option<u8>,
     /// Set touch-panel lock (MV7).
     pub locked: Option<bool>,
+    /// Set MV7+ LED touch-bar mode (`0` = Live, `1` = Pulsing, `2` = Solid, `3` = Off/Blackout).
+    #[serde(default)]
+    pub led_behavior: Option<u8>,
+    /// Set MV7+ LED touch-bar brightness (`3` = Low, `4` = Med, `5` = High, `6` = Max).
+    #[serde(default)]
+    pub led_brightness: Option<u8>,
+    /// Set MV7+ Live Meter palette (`0` = Default, `1` = Seaside, `2` = Space, `3` = Fruity).
+    #[serde(default)]
+    pub led_live_theme: Option<u8>,
+    /// Set MV7+ Solid / Pulsing custom RGB color (`"#RRGGBB"`).
+    #[serde(default)]
+    pub led_color: Option<String>,
 }
 
 /// Returns `true` if the device is a Shure MOTIV USB microphone with live HID DSP support.
@@ -165,9 +201,9 @@ pub fn build_motiv_packet(seq: u8, hdr: u8, cmd: [u8; 3], payload: &[u8]) -> [u8
     pkt
 }
 
-/// Parse a 64-byte Shure MOTIV `RES_GET_FEAT` response packet, verifying `0x11 0x22` magic and CRC-16.
+/// Parse a 64-byte Shure MOTIV response packet for `expected_res`, verifying `0x11 0x22` magic and CRC-16.
 #[must_use]
-pub fn parse_motiv_get_response(buf: &[u8]) -> Option<(u8, (u8, u8), Vec<u8>)> {
+pub fn parse_motiv_response(buf: &[u8], expected_res: [u8; 3]) -> Option<(u8, (u8, u8), Vec<u8>)> {
     if buf.len() < 18 || buf[2] != 0x11 || buf[3] != 0x22 {
         return None;
     }
@@ -180,10 +216,67 @@ pub fn parse_motiv_get_response(buf: &[u8]) -> Option<(u8, (u8, u8), Vec<u8>)> {
     if crc_got != crc16_ansi(inner) {
         return None;
     }
-    if buf[10..13] != RES_GET_FEAT {
+    if buf[10..13] != expected_res {
         return None;
     }
     Some((buf[13], (buf[14], buf[15]), buf[16..total_len].to_vec()))
+}
+
+/// Parse a 64-byte Shure MOTIV `RES_GET_FEAT` response packet, verifying `0x11 0x22` magic and CRC-16.
+#[must_use]
+pub fn parse_motiv_get_response(buf: &[u8]) -> Option<(u8, (u8, u8), Vec<u8>)> {
+    parse_motiv_response(buf, RES_GET_FEAT)
+}
+
+fn motiv_get_led(handle: &dyn HidDeviceHandle, seq: &mut u8, sub: u8) -> Option<Vec<u8>> {
+    motiv_drain(handle);
+    *seq = seq.wrapping_add(1).max(1);
+    let pkt = build_motiv_packet(*seq, 0x03, CMD_GET_LOCK, &[LED_PAGE, 0x00, sub]);
+    handle.write(&pkt).ok()?;
+
+    let mut buf = [0u8; 64];
+    for _ in 0..6 {
+        let n = handle.read_timeout(&mut buf, MV7P_TIMEOUT_MS).unwrap_or(0);
+        if n < 18 {
+            continue;
+        }
+        if let Some((rpfx, rfeat, val)) = parse_motiv_response(&buf[..n], RES_GET_LOCK)
+            && rpfx == LED_PAGE
+            && rfeat == (0x00, sub)
+        {
+            return Some(val);
+        }
+    }
+    None
+}
+
+fn motiv_set_led(handle: &dyn HidDeviceHandle, seq: &mut u8, sub: u8, val: &[u8]) -> Result<()> {
+    motiv_drain(handle);
+    *seq = seq.wrapping_add(1).max(1);
+    let mut payload = Vec::with_capacity(3 + val.len());
+    payload.push(LED_PAGE);
+    payload.push(0x00);
+    payload.push(sub);
+    payload.extend_from_slice(val);
+    let pkt = build_motiv_packet(*seq, 0x00, CMD_SET_LOCK, &payload);
+    handle.write(&pkt)?;
+
+    *seq = seq.wrapping_add(1).max(1);
+    let confirm = build_motiv_packet(*seq, 0x03, CMD_CONFIRM, &[]);
+    handle.write(&confirm)?;
+    motiv_drain(handle);
+    Ok(())
+}
+
+fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
+    let s = hex.trim().trim_start_matches('#');
+    if s.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+    Some([r, g, b])
 }
 
 fn motiv_drain(handle: &dyn HidDeviceHandle) {
@@ -313,6 +406,37 @@ fn read_motiv_binary_state(handle: &dyn HidDeviceHandle) -> MicDspState {
     {
         state.monitor_playback_pct = Some(b.min(100));
     }
+
+    // MV7+ Page 0x0C LED touch-bar registers (tolerates missing replies on MV6 / MVX2U).
+    let mut raw_behavior: Option<u8> = None;
+    if let Some(v) = motiv_get_led(handle, &mut seq, LED_SUB_BEHAVIOR)
+        && let Some(&b) = v.first()
+    {
+        raw_behavior = Some(b.min(2));
+    }
+    if let Some(v) = motiv_get_led(handle, &mut seq, LED_SUB_BRIGHTNESS)
+        && let Some(&b) = v.first()
+    {
+        state.led_brightness = Some(b.clamp(3, 6));
+    }
+    if let Some(v) = motiv_get_led(handle, &mut seq, LED_SUB_LIVE_THEME)
+        && let Some(&b) = v.first()
+    {
+        state.led_live_theme = Some(b.min(4));
+    }
+    let color_sub = if raw_behavior == Some(1) {
+        LED_SUB_PULSING_COLOR
+    } else {
+        LED_SUB_SOLID_COLOR
+    };
+    let mut is_blackout = false;
+    if let Some(v) = motiv_get_led(handle, &mut seq, color_sub)
+        && v.len() >= 3
+    {
+        is_blackout = raw_behavior == Some(2) && v[0] == 0 && v[1] == 0 && v[2] == 0;
+        state.led_color = Some(format!("#{:02x}{:02x}{:02x}", v[0], v[1], v[2]));
+    }
+    state.led_behavior = if is_blackout { Some(3) } else { raw_behavior };
     state
 }
 
@@ -325,6 +449,9 @@ fn apply_motiv_binary_patch(handle: &dyn HidDeviceHandle, patch: &MicDspPatch) -
         motiv_set_feat(handle, &mut seq, 0x00, (0x01, 0x04), &[u8::from(muted)])?;
     }
     if let Some(gain) = patch.gain_db {
+        if patch.auto_level.is_none() {
+            let _ = motiv_set_feat(handle, &mut seq, 0x00, (0x01, 0x85), &[0]);
+        }
         let clamped = gain.clamp(0.0, 36.0);
         // Snap to 0.5 dB hardware step.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -361,6 +488,51 @@ fn apply_motiv_binary_patch(handle: &dyn HidDeviceHandle, patch: &MicDspPatch) -
     }
     if let Some(pb_pct) = patch.monitor_playback_pct {
         motiv_set_feat(handle, &mut seq, 0x03, (0x01, 0x86), &[pb_pct.min(100)])?;
+    }
+
+    // MV7+ Page 0x0C LED touch-bar writes.
+    if let Some(behavior) = patch.led_behavior {
+        if behavior >= 3 {
+            // Blackout / Off: Solid + custom #000000 + minimum firmware floor Low (0x03).
+            motiv_set_led(handle, &mut seq, LED_SUB_BEHAVIOR, &[2])?;
+            motiv_set_led(handle, &mut seq, LED_SUB_SOLID_THEME, &[1])?;
+            motiv_set_led(handle, &mut seq, LED_SUB_SOLID_COLOR, &[0, 0, 0])?;
+            motiv_set_led(handle, &mut seq, LED_SUB_BRIGHTNESS, &[3])?;
+        } else {
+            motiv_set_led(handle, &mut seq, LED_SUB_BEHAVIOR, &[behavior])?;
+            if behavior == 2 && patch.led_color.is_none() {
+                // Ensure Solid mode isn't stuck on black if coming from Off.
+                if let Some(cur) = motiv_get_led(handle, &mut seq, LED_SUB_SOLID_COLOR)
+                    && cur.len() >= 3
+                    && cur[0] == 0
+                    && cur[1] == 0
+                    && cur[2] == 0
+                {
+                    let _ = motiv_set_led(handle, &mut seq, LED_SUB_SOLID_THEME, &[1]);
+                    let _ =
+                        motiv_set_led(handle, &mut seq, LED_SUB_SOLID_COLOR, &[0xB2, 0xFF, 0x33]);
+                }
+            }
+        }
+    }
+    if let Some(brightness) = patch.led_brightness {
+        motiv_set_led(
+            handle,
+            &mut seq,
+            LED_SUB_BRIGHTNESS,
+            &[brightness.clamp(3, 6)],
+        )?;
+    }
+    if let Some(theme) = patch.led_live_theme {
+        motiv_set_led(handle, &mut seq, LED_SUB_LIVE_THEME, &[theme.min(4)])?;
+    }
+    if let Some(hex) = &patch.led_color
+        && let Some(rgb) = parse_hex_rgb(hex)
+    {
+        let _ = motiv_set_led(handle, &mut seq, LED_SUB_SOLID_THEME, &[1]);
+        let _ = motiv_set_led(handle, &mut seq, LED_SUB_SOLID_COLOR, &rgb);
+        let _ = motiv_set_led(handle, &mut seq, LED_SUB_PULSING_THEME, &[1]);
+        let _ = motiv_set_led(handle, &mut seq, LED_SUB_PULSING_COLOR, &rgb);
     }
     Ok(())
 }

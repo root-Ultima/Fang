@@ -814,6 +814,18 @@ async fn set_device_mic_dsp(
         if patch.locked.is_some() {
             cur.locked = patch.locked;
         }
+        if patch.led_behavior.is_some() {
+            cur.led_behavior = patch.led_behavior;
+        }
+        if patch.led_brightness.is_some() {
+            cur.led_brightness = patch.led_brightness;
+        }
+        if patch.led_live_theme.is_some() {
+            cur.led_live_theme = patch.led_live_theme;
+        }
+        if patch.led_color.is_some() {
+            cur.led_color.clone_from(&patch.led_color);
+        }
     });
     Ok(Json(updated))
 }
