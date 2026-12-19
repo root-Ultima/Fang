@@ -184,17 +184,6 @@ fn score_endpoint(info: &DeviceInfo, spec: &DeviceSpec) -> i32 {
         fang_hw::VendorProtocol::GamepadHid if up == 0x0001 && matches!(usage, 0x0004 | 0x0005) => {
             score += 400;
         }
-        fang_hw::VendorProtocol::UsbAudioHid if spec.vid == crate::mic::SHURE_VID => {
-            if up == 0xFF00 {
-                score += 500;
-            }
-            if iface == 3 {
-                score += 120;
-            }
-        }
-        fang_hw::VendorProtocol::HyperX if up == 0xFF90 => {
-            score += 500;
-        }
         _ => {}
     }
 

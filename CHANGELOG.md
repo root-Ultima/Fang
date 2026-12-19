@@ -4,6 +4,17 @@ All notable engineering changes to **Fang** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.3] - 2026-12-18
+
+### Removed
+- **All Microphone & Speaker Audio Control (`fang-hub`, `fang-usb`, `fang-hw`)**: Removed the OS audio integration added in 2.4.0–2.4.2 (Windows CoreAudio, Linux `pactl`, and macOS `osascript`), along with the Microphones and Speakers panels in Gear Deck. Fang no longer reads or changes Windows audio devices. This fixes Windows audio breaking after the update.
+- **Shure MOTIV & HyperX Microphone Drivers (`fang-usb`)**: Removed the Shure MV7 / MV7+ / MV6 DSP driver and the HyperX QuadCast S RGB driver, along with their live device controls and watchdog persistence.
+- **Microphone API Routes (`fang-hub`)**: Removed `/api/v1/microphones`, `/api/v1/microphones/os`, `/api/v1/speakers`, `/api/v1/speakers/os`, and `/api/v1/devices/{id}/mic`.
+- **Microphone Catalog Entries (`fang-hw`)**: Removed the 31 microphone and audio interface entries added in 2.4.0, restoring the catalog to 249 devices across 40+ brands.
+
+### Changed
+- **Performance Optimizations Retained**: The single-threaded Tokio runtime, fat LTO, `panic = "abort"`, and `tower-http` removal from 2.4.2 are kept.
+
 ## [2.4.2] - 2026-12-18
 
 ### Performance
