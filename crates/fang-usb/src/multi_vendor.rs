@@ -76,6 +76,8 @@ pub const fn supports_live_protocol(protocol: VendorProtocol) -> bool {
             | VendorProtocol::CorsairCue
             | VendorProtocol::Elgato
             | VendorProtocol::GamepadHid
+            | VendorProtocol::AsusRog
+            | VendorProtocol::GigabyteRgbFusion
     )
 }
 
@@ -886,6 +888,125 @@ pub fn sony_gamepad_set_effect(
     out[7] = color.g;
     out[8] = color.b;
     handle.write(&out)?;
+    Ok(())
+}
+
+// ============================================================================
+// ASUS Aura Sync USB HID Motherboard Controller (VID 0x0B05, Report ID 0xEC)
+// ============================================================================
+
+/// Build the 65-byte ASUS Aura USB effect-mode packet (`0xEC 0x35`).
+#[must_use]
+pub fn build_asus_aura_mode_packet(channel: u8, mode: u8) -> [u8; 65] {
+    let mut pkt = [0u8; 65];
+    pkt[0] = 0xEC;
+    pkt[1] = 0x35;
+    pkt[2] = channel;
+    pkt[5] = mode;
+    pkt
+}
+
+/// Build the 65-byte ASUS Aura USB color packet (`0xEC 0x36`), filling all 19 RGB slots.
+#[must_use]
+pub fn build_asus_aura_color_packet(channel: u8, color: Rgb) -> [u8; 65] {
+    let mut pkt = [0u8; 65];
+    pkt[0] = 0xEC;
+    pkt[1] = 0x36;
+    pkt[2] = channel;
+    pkt[3] = 0x00;
+    pkt[4] = 0xFF;
+    let mut idx = 5;
+    while idx + 2 < pkt.len() {
+        pkt[idx] = color.r;
+        pkt[idx + 1] = color.g;
+        pkt[idx + 2] = color.b;
+        idx += 3;
+    }
+    pkt
+}
+
+/// Apply a lighting effect to an ASUS Aura USB motherboard & ARGB header controller.
+pub fn asus_aura_set_effect(handle: &dyn HidDeviceHandle, effect: &LightingEffect) -> Result<()> {
+    let (mode, color) = match effect {
+        LightingEffect::Off => (0x00u8, Some(Rgb::new(0, 0, 0))),
+        LightingEffect::Static { color } => (0x01u8, Some(*color)),
+        LightingEffect::BreathingSingle { color }
+        | LightingEffect::BreathingDual { primary: color, .. }
+        | LightingEffect::Reactive { color, .. } => (0x02u8, Some(*color)),
+        LightingEffect::BreathingRandom => (0x02u8, None),
+        LightingEffect::Spectrum => (0x04u8, None),
+        _ => (0x06u8, None),
+    };
+
+    // Update mainboard onboard zone (0x00) and addressable ARGB headers (0x01).
+    for channel in [0x00u8, 0x01u8] {
+        let mode_pkt = build_asus_aura_mode_packet(channel, mode);
+        handle.write(&mode_pkt)?;
+        if let Some(rgb) = color {
+            let color_pkt = build_asus_aura_color_packet(channel, rgb);
+            handle.write(&color_pkt)?;
+        }
+    }
+
+    // Commit / apply to controller.
+    let mut commit = [0u8; 65];
+    commit[0] = 0xEC;
+    commit[1] = 0x3F;
+    commit[2] = 0x55;
+    let _ = handle.write(&commit);
+    Ok(())
+}
+
+// ============================================================================
+// Gigabyte RGB Fusion 2.0 USB HID (VID 0x048D ITE IT8297/IT5702, Report 0xCC)
+// ============================================================================
+
+/// Build a 64-byte Gigabyte RGB Fusion 2.0 zone feature report (`0xCC`).
+///
+/// Color order in ITE IT8297/IT5702 is BGR (`[14]=B`, `[15]=G`, `[16]=R`).
+#[must_use]
+pub fn build_gigabyte_zone_packet(zone: u8, zone_mask: u8, mode: u8, color: Rgb) -> [u8; 64] {
+    let mut pkt = [0u8; 64];
+    pkt[0] = 0xCC;
+    pkt[1] = zone;
+    pkt[2] = zone_mask;
+    pkt[11] = mode;
+    pkt[12] = if mode == 0x00 { 0x00 } else { 0x64 }; // max brightness (100)
+    pkt[13] = 0x00; // min brightness
+    pkt[14] = color.b;
+    pkt[15] = color.g;
+    pkt[16] = color.r;
+    pkt[24] = 0x01; // speed
+    pkt
+}
+
+/// Apply a lighting effect across all onboard & ARGB zones on a Gigabyte RGB Fusion 2.0 board.
+pub fn gigabyte_fusion_set_effect(
+    handle: &dyn HidDeviceHandle,
+    effect: &LightingEffect,
+) -> Result<()> {
+    let (mode, color) = match effect {
+        LightingEffect::Off => (0x00u8, Rgb::new(0, 0, 0)),
+        LightingEffect::Static { color } => (0x01u8, *color),
+        LightingEffect::BreathingSingle { color }
+        | LightingEffect::BreathingDual { primary: color, .. }
+        | LightingEffect::Reactive { color, .. } => (0x02u8, *color),
+        LightingEffect::BreathingRandom => (0x02u8, Rgb::new(0, 255, 160)),
+        _ => (0x04u8, Rgb::new(255, 255, 255)),
+    };
+
+    // Zones 0x20..=0x27 cover onboard VRM/chipset/IO shroud LEDs and 12V/5V ARGB headers.
+    for bit in 0u8..8 {
+        let pkt = build_gigabyte_zone_packet(0x20 + bit, 1u8 << bit, mode, color);
+        handle.send_feature_report(&pkt)?;
+    }
+
+    // Execute / apply pending zone configuration (`0xCC 0x28 0xFF`).
+    let mut apply = [0u8; 64];
+    apply[0] = 0xCC;
+    apply[1] = 0x28;
+    apply[2] = 0xFF;
+    handle.send_feature_report(&apply)?;
     Ok(())
 }
 

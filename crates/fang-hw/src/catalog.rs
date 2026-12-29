@@ -2084,6 +2084,13 @@ fn capabilities_for_protocol_and_category(
             caps.lighting = LightingProtocol::ClassicLed;
             caps.default_led = LedId::Backlight;
         }
+        (
+            VendorProtocol::AsusRog | VendorProtocol::GigabyteRgbFusion,
+            DeviceCategory::Motherboard,
+        ) => {
+            caps.lighting = LightingProtocol::ExtendedMatrix;
+            caps.default_led = LedId::Backlight;
+        }
         (_, DeviceCategory::Microphone) if explicit_rgb => {
             caps.lighting = LightingProtocol::ExtendedMatrix;
             caps.default_led = LedId::Backlight;
@@ -2130,7 +2137,7 @@ fn universal_spec(
 #[allow(clippy::too_many_lines)]
 fn multi_vendor_specs() -> Vec<DeviceSpec> {
     use DeviceCategory::{
-        Camera, Dock, Gamepad, Headset, Keyboard, Microphone, Mouse, StreamController,
+        Camera, Dock, Gamepad, Headset, Keyboard, Microphone, Motherboard, Mouse, StreamController,
     };
     use VendorProtocol::{
         AsusRog, CorsairCue, Elgato, GamepadHid, Glorious, HidPlusPlus, HyperX, QmkVia,
@@ -3224,6 +3231,107 @@ fn multi_vendor_specs() -> Vec<DeviceSpec> {
             false,
             VendorProtocol::GenericHid,
             "8000 Hz wired competitive gaming mouse",
+        ),
+        // ── Motherboard RGB Controllers (ASUS Aura USB & Gigabyte RGB Fusion 2.0 USB) ──
+        universal_spec(
+            0x0B05,
+            0x1867,
+            "asus-aura-mobo-1867",
+            "ASUS Aura Motherboard RGB",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS Aura Sync USB HID motherboard & ARGB header controller",
+        ),
+        universal_spec(
+            0x0B05,
+            0x1872,
+            "asus-aura-mobo-1872",
+            "ASUS Aura Motherboard RGB (Gen 2)",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS Aura Sync USB HID motherboard & ARGB header controller",
+        ),
+        universal_spec(
+            0x0B05,
+            0x18A3,
+            "asus-aura-mobo-18a3",
+            "ASUS Aura Motherboard RGB (ROG)",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS ROG Aura Sync USB HID motherboard controller",
+        ),
+        universal_spec(
+            0x0B05,
+            0x18A5,
+            "asus-aura-mobo-18a5",
+            "ASUS Aura Addressable Controller",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS Aura Sync USB HID addressable RGB controller",
+        ),
+        universal_spec(
+            0x0B05,
+            0x18F3,
+            "asus-aura-mobo-18f3",
+            "ASUS Aura Motherboard RGB (X570/Z490)",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS Aura Sync USB HID motherboard controller",
+        ),
+        universal_spec(
+            0x0B05,
+            0x1939,
+            "asus-aura-mobo-1939",
+            "ASUS Aura LED Controller",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS Aura Sync USB HID motherboard & ARGB header controller (Z590/Z690/B550/B650/X670/Z790)",
+        ),
+        universal_spec(
+            0x0B05,
+            0x19AF,
+            "asus-aura-mobo-19af",
+            "ASUS Aura LED Controller (Gen 3)",
+            Motherboard,
+            false,
+            VendorProtocol::AsusRog,
+            "ASUS Aura Sync USB HID motherboard & ARGB header controller (Z690/Z790/X670/X870)",
+        ),
+        universal_spec(
+            0x048D,
+            0x8297,
+            "gigabyte-rgb-fusion-it8297",
+            "Gigabyte RGB Fusion 2.0 (IT8297)",
+            Motherboard,
+            false,
+            VendorProtocol::GigabyteRgbFusion,
+            "Gigabyte / AORUS RGB Fusion 2.0 USB HID motherboard controller (ITE IT8297)",
+        ),
+        universal_spec(
+            0x048D,
+            0x5702,
+            "gigabyte-rgb-fusion-it5702",
+            "Gigabyte RGB Fusion 2.0 (IT5702)",
+            Motherboard,
+            false,
+            VendorProtocol::GigabyteRgbFusion,
+            "Gigabyte / AORUS RGB Fusion 2.0 USB HID motherboard controller (ITE IT5702)",
+        ),
+        universal_spec(
+            0x048D,
+            0x5711,
+            "gigabyte-rgb-fusion-it5711",
+            "Gigabyte RGB Fusion 2.0 (IT5711)",
+            Motherboard,
+            false,
+            VendorProtocol::GigabyteRgbFusion,
+            "Gigabyte / AORUS RGB Fusion 2.0 USB HID motherboard controller (ITE IT5711)",
         ),
     ]
 }

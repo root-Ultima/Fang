@@ -1,5 +1,7 @@
 //! Embedded single-file Fang Control Panel UI and Axum local daemon server.
 
+pub mod hue;
+
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -231,6 +233,10 @@ pub fn build_router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/sync", post(force_sync_all))
         .route("/api/v1/config/export", get(export_config))
         .route("/api/v1/config/import", post(import_config))
+        .route("/api/v1/hue/status", get(hue_status))
+        .route("/api/v1/hue/pair", post(hue_pair))
+        .route("/api/v1/hue/config", post(hue_update_config))
+        .route("/api/v1/hue/lights/{id}", post(hue_set_light))
         .route("/api/v1/shutdown", post(request_shutdown))
         .layer(middleware::from_fn(block_cross_site_writes))
         .with_state(state)
@@ -716,6 +722,84 @@ async fn force_sync_all(State(state): State<Arc<DaemonState>>) -> Json<serde_jso
     Json(serde_json::json!({ "status": "synced", "restored_devices": restored }))
 }
 
+#[derive(Deserialize)]
+struct HuePairRequest {
+    bridge_ip: String,
+}
+
+#[derive(Deserialize)]
+struct HueConfigUpdate {
+    bridge_ip: Option<String>,
+    sync_with_lighting: Option<bool>,
+    selected_light_ids: Option<Vec<String>>,
+    #[serde(default)]
+    disconnect: bool,
+}
+
+async fn hue_status() -> Json<hue::HueStatus> {
+    let status = tokio::task::spawn_blocking(hue::get_hue_status)
+        .await
+        .unwrap_or_else(|_| hue::HueStatus {
+            paired: false,
+            bridge_ip: String::new(),
+            sync_with_lighting: false,
+            selected_light_ids: Vec::new(),
+            lights: Vec::new(),
+            error: Some("Hue status task failed".to_owned()),
+        });
+    Json(status)
+}
+
+async fn hue_pair(Json(body): Json<HuePairRequest>) -> Result<Json<hue::HueStatus>, ApiError> {
+    tokio::task::spawn_blocking(move || hue::pair_bridge(&body.bridge_ip))
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?
+        .map_err(ApiError::bad_request)?;
+    let status = tokio::task::spawn_blocking(hue::get_hue_status)
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(status))
+}
+
+async fn hue_update_config(
+    Json(body): Json<HueConfigUpdate>,
+) -> Result<Json<hue::HueStatus>, ApiError> {
+    let mut cfg = hue::load_hue_config();
+    if body.disconnect {
+        cfg = hue::HueConfig::default();
+    } else {
+        if let Some(ip) = body.bridge_ip {
+            ip.trim().clone_into(&mut cfg.bridge_ip);
+        }
+        if let Some(sync) = body.sync_with_lighting {
+            cfg.sync_with_lighting = sync;
+        }
+        if let Some(ids) = body.selected_light_ids {
+            cfg.selected_light_ids = ids;
+        }
+    }
+    hue::save_hue_config(&cfg).map_err(ApiError::bad_request)?;
+    let status = tokio::task::spawn_blocking(hue::get_hue_status)
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(status))
+}
+
+async fn hue_set_light(
+    Path(id): Path<String>,
+    Json(body): Json<hue::HueLightPatch>,
+) -> Result<Json<hue::HueStatus>, ApiError> {
+    let cfg = hue::load_hue_config();
+    tokio::task::spawn_blocking(move || hue::apply_light_patch(&cfg, &id, &body))
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?
+        .map_err(ApiError::bad_request)?;
+    let status = tokio::task::spawn_blocking(hue::get_hue_status)
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(status))
+}
+
 async fn export_config() -> Json<serde_json::Value> {
     let states = load_saved_device_states();
     let prefs = load_preferences();
@@ -935,6 +1019,8 @@ async fn set_lighting(
         .map_err(ApiError::from_hid)?;
     if !state.virtual_mode {
         let fx = body.effect.clone();
+        let hue_fx = body.effect.clone();
+        tokio::task::spawn_blocking(move || hue::sync_effect_if_enabled(&hue_fx));
         update_saved_device_state(&id, |s| {
             s.effect = Some(fx);
             s.keyboard_theme = None;

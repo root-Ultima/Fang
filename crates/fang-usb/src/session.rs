@@ -630,6 +630,12 @@ impl DeviceSession {
                     effect,
                 );
             }
+            VendorProtocol::AsusRog => {
+                return multi_vendor::asus_aura_set_effect(self.handle.as_ref(), effect);
+            }
+            VendorProtocol::GigabyteRgbFusion => {
+                return multi_vendor::gigabyte_fusion_set_effect(self.handle.as_ref(), effect);
+            }
             _ => {}
         }
         let target_led = led.unwrap_or(self.device.spec.capabilities.default_led);

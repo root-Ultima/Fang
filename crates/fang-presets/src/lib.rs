@@ -156,6 +156,7 @@ fn category_key(category: DeviceCategory) -> &'static str {
         DeviceCategory::StreamController => "stream_controller",
         DeviceCategory::Keypad => "keypad",
         DeviceCategory::Gamepad => "gamepad",
+        DeviceCategory::Motherboard => "motherboard",
         DeviceCategory::Accessory => "accessory",
         DeviceCategory::Unknown => "unknown",
     }

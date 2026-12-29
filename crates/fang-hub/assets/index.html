@@ -648,6 +648,11 @@
         <div class="empty-state">Scanning USB peripherals…</div>
       </div>
 
+      <div id="hue-panel" class="panel">
+        <h2>💡 Philips Hue <span id="hue-count">0</span></h2>
+        <div id="hue-body" style="color:var(--muted);font-size:13px;">Loading Philips Hue status…</div>
+      </div>
+
       <div class="panel">
         <h2>Recent changes <span id="pkt-count">0</span></h2>
         <div id="packet-log" class="packet-log"></div>
@@ -1295,8 +1300,111 @@
       `).join('');
     }
 
+    let hueState = { paired: false, bridge_ip: '', sync_with_lighting: false, lights: [], error: null };
+    function hexToRgbObj(hex) {
+      const h = (hex || '#3b82f6').replace('#', '');
+      return { r: parseInt(h.slice(0,2), 16) || 0, g: parseInt(h.slice(2,4), 16) || 0, b: parseInt(h.slice(4,6), 16) || 0 };
+    }
+    function renderHue() {
+      const host = document.getElementById('hue-body');
+      const countEl = document.getElementById('hue-count');
+      if (!host) return;
+      countEl.textContent = String((hueState.lights || []).length);
+      if (!hueState.paired) {
+        host.innerHTML = `
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input id="hue-ip-input" type="text" placeholder="Hue Bridge IP (e.g. 192.168.1.50)" value="${hueState.bridge_ip || ''}"
+              style="flex:1;min-width:200px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:13px;" />
+            <button class="btn primary" onclick="pairHueBridge()">Pair Bridge</button>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px;">
+            Press the round Link button on your Philips Hue Bridge, then click <strong>Pair Bridge</strong>. 100% local LAN — no cloud account needed.
+          </div>
+          ${hueState.error ? `<div style="font-size:12px;color:#f87171;margin-top:6px;">${hueState.error}</div>` : ''}
+        `;
+        return;
+      }
+      const lightsHtml = (hueState.lights || []).map(l => `
+        <div class="control-box" style="margin:0;">
+          <h3 style="font-size:13.5px;gap:6px;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${l.name}">${l.name}</span>
+            <span class="val-badge">${l.on ? l.brightness_percent + '%' : 'OFF'}</span>
+          </h3>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:11.5px;color:var(--muted);">
+            <span>${l.product_name}${l.reachable ? '' : ' · Unreachable'}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="color" value="#3b82f6" title="Set Hue light color"
+                style="width:28px;height:24px;border:none;background:none;cursor:pointer;"
+                onchange="setHueLight('${l.id}', {color: hexToRgbObj(this.value)})" />
+              <button class="btn ${l.on ? 'active-opt' : ''}" style="padding:4px 10px;font-size:11.5px;"
+                onclick="setHueLight('${l.id}', {on: ${!l.on}})">${l.on ? 'On' : 'Off'}</button>
+            </div>
+          </div>
+          <input type="range" min="1" max="100" step="1" value="${l.brightness_percent}"
+            onchange="setHueLight('${l.id}', {on: true, brightness_percent: Number(this.value)})" />
+        </div>
+      `).join('') || '<div style="color:var(--muted);font-size:13px;">No Hue lights found on bridge.</div>';
+
+      host.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <span style="font-size:12.5px;color:var(--muted);">Bridge: <code>${hueState.bridge_ip}</code></span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn ${hueState.sync_with_lighting ? 'active-opt' : ''}" style="font-size:12px;"
+              onclick="toggleHueSync()">${hueState.sync_with_lighting ? '✓ Syncing with Desk RGB' : 'Sync with Desk RGB'}</button>
+            <button class="btn" style="font-size:12px;" onclick="loadHue()">Refresh</button>
+            <button class="btn" style="font-size:12px;" onclick="disconnectHue()">Unpair</button>
+          </div>
+        </div>
+        ${hueState.error ? `<div style="font-size:12px;color:#f87171;margin-bottom:8px;">${hueState.error}</div>` : ''}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">${lightsHtml}</div>
+      `;
+    }
+    async function loadHue() {
+      try {
+        hueState = await api('/api/v1/hue/status');
+        renderHue();
+      } catch (e) {
+        hueState = { paired: false, bridge_ip: '', sync_with_lighting: false, lights: [], error: e.message };
+        renderHue();
+      }
+    }
+    async function pairHueBridge() {
+      const ip = (document.getElementById('hue-ip-input')?.value || '').trim();
+      if (!ip) { notify('Enter your Hue Bridge IP address first'); return; }
+      try {
+        hueState = await api('/api/v1/hue/pair', { method: 'POST', body: JSON.stringify({ bridge_ip: ip }) });
+        renderHue();
+        notify('Philips Hue Bridge paired!');
+      } catch (e) {
+        hueState.error = e.message;
+        renderHue();
+        notify(e.message);
+      }
+    }
+    async function toggleHueSync() {
+      try {
+        hueState = await api('/api/v1/hue/config', { method: 'POST', body: JSON.stringify({ sync_with_lighting: !hueState.sync_with_lighting }) });
+        renderHue();
+        notify(hueState.sync_with_lighting ? 'Hue Desk RGB sync enabled' : 'Hue Desk RGB sync paused');
+      } catch (e) { notify(e.message); }
+    }
+    async function disconnectHue() {
+      try {
+        hueState = await api('/api/v1/hue/config', { method: 'POST', body: JSON.stringify({ disconnect: true }) });
+        renderHue();
+        notify('Philips Hue Bridge unpaired');
+      } catch (e) { notify(e.message); }
+    }
+    async function setHueLight(id, patch) {
+      try {
+        hueState = await api(`/api/v1/hue/lights/${id}`, { method: 'POST', body: JSON.stringify(patch) });
+        renderHue();
+      } catch (e) { notify(e.message); }
+    }
+
     refreshAll();
     loadCatalog('');
+    loadHue();
   </script>
 </body>
 </html>

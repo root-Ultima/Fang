@@ -31,6 +31,8 @@ pub enum DeviceCategory {
     Keypad,
     /// Gamepad or flight/racing controller.
     Gamepad,
+    /// Motherboard onboard RGB / ARGB USB HID controller (ASUS Aura, Gigabyte RGB Fusion).
+    Motherboard,
     /// ARGB controller, laptop stand, mouse bungee, or eGPU enclosure.
     Accessory,
     /// Unlisted USB HID peripheral discovered via generic fallback.
@@ -51,6 +53,7 @@ impl fmt::Display for DeviceCategory {
             Self::StreamController => "Stream Deck",
             Self::Keypad => "Keypad",
             Self::Gamepad => "Gamepad",
+            Self::Motherboard => "Motherboard",
             Self::Accessory => "Accessory",
             Self::Unknown => "Unknown",
         };
@@ -81,6 +84,8 @@ pub enum VendorProtocol {
     HyperX,
     /// ASUS ROG Aura/Armoury HID protocol (`0x0B05`).
     AsusRog,
+    /// Gigabyte RGB Fusion 2.0 USB HID protocol (`0x048D` ITE IT8297/IT5702 / `0x1458`).
+    GigabyteRgbFusion,
     /// Elgato Stream Deck / Wave / Facecam HID protocol (`0x0FD9`).
     Elgato,
     /// Broadcast USB audio / microphone HID control (Shure, Rode, Blue, Audio-Technica, Focusrite, Fifine).
@@ -105,7 +110,8 @@ impl VendorProtocol {
             Self::QmkVia => "QMK / VIA Raw HID",
             Self::Glorious => "Glorious HID",
             Self::HyperX => "HyperX HID",
-            Self::AsusRog => "ASUS ROG HID",
+            Self::AsusRog => "ASUS Aura / ROG HID",
+            Self::GigabyteRgbFusion => "Gigabyte RGB Fusion 2.0 HID",
             Self::Elgato => "Elgato HID",
             Self::UsbAudioHid => "USB Audio / Mic HID",
             Self::UsbCameraHid => "USB Camera / UVC",
@@ -127,6 +133,7 @@ pub const fn vendor_name_for_vid(vid: u16) -> &'static str {
         0x258A | 0x320F => "Glorious",
         0x0951 | 0x03F0 => "HyperX",
         0x0B05 => "ASUS ROG",
+        0x048D | 0x1458 => "Gigabyte",
         0x0FD9 => "Elgato",
         0x14ED => "Shure",
         0x19F7 => "Rode",
@@ -172,6 +179,7 @@ pub const fn vendor_protocol_for_vid(vid: u16) -> VendorProtocol {
         0x258A | 0x320F => VendorProtocol::Glorious,
         0x0951 | 0x03F0 => VendorProtocol::HyperX,
         0x0B05 => VendorProtocol::AsusRog,
+        0x048D | 0x1458 => VendorProtocol::GigabyteRgbFusion,
         0x0FD9 => VendorProtocol::Elgato,
         0x14ED | 0x19F7 | 0xB58E | 0x0909 | 0x1235 | 0x3142 | 0x1220 | 0x1395 | 0x05A7 | 0x041E => {
             VendorProtocol::UsbAudioHid
